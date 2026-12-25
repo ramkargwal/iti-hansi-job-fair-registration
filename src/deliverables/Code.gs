@@ -346,6 +346,15 @@ function doPost(e) {
           message: "Updates are closed — your existing Registration ID is shown below."
         });
       }
+      const confirmUpdate = String(data.confirmUpdate || "").trim().toLowerCase() === "true";
+      if (!confirmUpdate) {
+        return jsonResponse({
+          status: "duplicate",
+          registrationId: String(oldRow[1] || ""),
+          serialNo: oldRow[0],
+          message: "इस मोबाइल नंबर से पहले ही आपके द्वारा रजिस्ट्रेशन किया जा चुका है। क्या आप उसे अपडेट करना चाहते हैं?"
+        });
+      }
       if (SAVE_BACKUP_LOG) {
         const logSheet = ensureLogSheet(ss);
         logSheet.getRange(logSheet.getLastRow() + 1, 1, 1, UPDATE_LOG_HEADERS.length).setValues([[nowISO].concat(oldRow)]);

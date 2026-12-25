@@ -657,7 +657,7 @@ export function formatRegistrationId(counter: number): string {
 }
 
 export interface SubmissionResult {
-  status: 'success' | 'updated' | 'locked' | 'error';
+  status: 'success' | 'updated' | 'locked' | 'duplicate' | 'error';
   registrationId?: string;
   serialNo?: number;
   message: string;
@@ -700,7 +700,12 @@ export function createEmptyDemoStore(): DemoStoreState {
 export function processRegistrationInStore(
   store: DemoStoreState,
   formData: RegistrationFormData,
-  options: { allowUpdates?: boolean; saveBackupLog?: boolean; now?: Date } = {},
+  options: {
+    allowUpdates?: boolean;
+    saveBackupLog?: boolean;
+    confirmUpdate?: boolean;
+    now?: Date;
+  } = {},
 ): { nextStore: DemoStoreState; result: SubmissionResult } {
   if (formData.website && formData.website.trim() !== '') {
     return {
@@ -711,6 +716,7 @@ export function processRegistrationInStore(
 
   const allowUpdates = options.allowUpdates ?? true;
   const saveBackupLog = options.saveBackupLog ?? true;
+  const confirmUpdate = options.confirmUpdate ?? true;
   const now = options.now ?? new Date();
   const nowISO = now.toISOString();
 
@@ -767,6 +773,18 @@ export function processRegistrationInStore(
           registrationId: existing.registrationId,
           serialNo: existing.serialNo,
           message: 'Updates are closed — your existing Registration ID is shown below.',
+        },
+      };
+    }
+
+    if (!confirmUpdate) {
+      return {
+        nextStore: store,
+        result: {
+          status: 'duplicate',
+          registrationId: existing.registrationId,
+          serialNo: existing.serialNo,
+          message: DUPLICATE_MOBILE_PROMPT_HI,
         },
       };
     }
@@ -843,11 +861,16 @@ export function processRegistrationInStore(
   };
 }
 
+export const DUPLICATE_MOBILE_PROMPT_HI =
+  'इस मोबाइल नंबर से पहले ही आपके द्वारा रजिस्ट्रेशन किया जा चुका है। क्या आप उसे अपडेट करना चाहते हैं?';
+
+export const UPDATE_MOBILE_ERROR_HI = 'अपडेट मोबाइल नंबर';
+
 export const DEFAULT_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbwVepcF9W7LYt0ix7MJKw8mcbTUxJrXXnlGif4mLR-g40UNPPu9epsfRD1aDJsShILX/exec';
 
 export interface AppsScriptApiResponse {
-  status?: 'success' | 'updated' | 'locked' | 'error';
+  status?: 'success' | 'updated' | 'locked' | 'duplicate' | 'error';
   registrationId?: string;
   serialNo?: number | string;
   submittedAt?: string;
@@ -862,7 +885,10 @@ export function isValidScriptUrl(url: string): boolean {
   return /^https:\/\/script\.google\.com\/macros\/s\/[^/\s]+\/exec$/.test(trimmed);
 }
 
-export function buildSubmissionPayload(formData: RegistrationFormData): Record<string, string> {
+export function buildSubmissionPayload(
+  formData: RegistrationFormData,
+  options: { confirmUpdate?: boolean } = {},
+): Record<string, string> {
   const qualification = formData.qualification.trim();
   const state = formData.state.trim();
   const streamTrade = formData.streamTrade.trim();
@@ -893,6 +919,7 @@ export function buildSubmissionPayload(formData: RegistrationFormData): Record<s
     experienceStatus,
     experienceYears: experienceStatus === 'Experienced' ? formData.experienceYears.trim() : '',
     website: formData.website,
+    confirmUpdate: options.confirmUpdate ? 'true' : 'false',
   };
 }
 
@@ -900,6 +927,16 @@ export function mapApiResponseToSubmissionResult(
   api: AppsScriptApiResponse,
   payload: Record<string, string>,
 ): SubmissionResult {
+  if (api.status === 'duplicate') {
+    const parsedSerial = Number(api.serialNo);
+    return {
+      status: 'duplicate',
+      registrationId: String(api.registrationId || ''),
+      serialNo: Number.isFinite(parsedSerial) ? parsedSerial : undefined,
+      message: api.message || DUPLICATE_MOBILE_PROMPT_HI,
+    };
+  }
+
   if (api.status === 'locked') {
     const parsedSerial = Number(api.serialNo);
     return {

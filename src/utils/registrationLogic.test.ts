@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {
   DEFAULT_SCRIPT_URL,
+  DUPLICATE_MOBILE_PROMPT_HI,
   EXPERIENCE_STATUS_OPTIONS,
   EXPERIENCE_YEARS_OPTIONS,
   GENDER_OPTIONS,
@@ -14,6 +15,7 @@ import {
   SHEET_HEADERS,
   STATE_OPTIONS,
   UPDATE_LOG_HEADERS,
+  UPDATE_MOBILE_ERROR_HI,
   VERHOEFF_D,
   VERHOEFF_INV,
   VERHOEFF_P,
@@ -405,10 +407,20 @@ test('processRegistrationInStore mirrors Code.gs new, update with backup log, lo
   assert.equal(first.result.summary?.streamLabel, 'Electrician');
   assert.equal(first.result.summary?.experienceLabel, 'Experienced (4 Years)');
 
+  const duplicatePrompt = processRegistrationInStore(
+    first.nextStore,
+    { ...form, streamTrade: 'Fitter' },
+    { allowUpdates: true, confirmUpdate: false, now: new Date('2026-12-25T10:30:00.000Z') },
+  );
+  assert.equal(duplicatePrompt.result.status, 'duplicate');
+  assert.equal(duplicatePrompt.result.message, DUPLICATE_MOBILE_PROMPT_HI);
+  assert.equal(duplicatePrompt.nextStore.records[0].data.Stream_Trade_Degree, 'Electrician');
+  assert.equal(duplicatePrompt.nextStore.updateLog.length, 0);
+
   const second = processRegistrationInStore(
     first.nextStore,
     { ...form, streamTrade: 'Fitter' },
-    { allowUpdates: true, saveBackupLog: true, now: new Date('2026-12-25T11:00:00.000Z') },
+    { allowUpdates: true, confirmUpdate: true, saveBackupLog: true, now: new Date('2026-12-25T11:00:00.000Z') },
   );
   assert.equal(second.result.status, 'updated');
   assert.equal(second.result.summary?.streamLabel, 'Fitter');
@@ -449,9 +461,13 @@ test('English label lookups return clean English text', () => {
   assert.equal(getStreamLabel('Graduation', 'B.Tech / B.E.'), 'B.Tech / B.E.');
 });
 
-test('Deliverable standalone-index.html and Code.gs parse cleanly with zero Devanagari text', () => {
+test('Deliverable standalone-index.html and Code.gs parse cleanly with Hindi duplicate prompt support', () => {
   const html = fs.readFileSync('src/deliverables/standalone-index.html', 'utf8');
-  assert.ok(!DEVANAGARI_RE.test(html), 'standalone-index.html must be 100% English');
+  assert.ok(html.includes(DUPLICATE_MOBILE_PROMPT_HI));
+  assert.ok(html.includes(UPDATE_MOBILE_ERROR_HI));
+  assert.ok(html.includes('ओके'));
+  assert.ok(html.includes('कैंसिल'));
+  assert.ok(html.includes('confirmUpdate'));
   const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(scriptMatch, 'standalone-index.html must contain inline script');
   assert.doesNotThrow(() => new vm.Script(scriptMatch[1], { filename: 'standalone-index.js' }));
@@ -468,7 +484,9 @@ test('Deliverable standalone-index.html and Code.gs parse cleanly with zero Deva
   );
 
   const gs = fs.readFileSync('src/deliverables/Code.gs', 'utf8');
-  assert.ok(!DEVANAGARI_RE.test(gs), 'Code.gs must be 100% English');
+  assert.ok(gs.includes('status: "duplicate"'));
+  assert.ok(gs.includes(DUPLICATE_MOBILE_PROMPT_HI));
+  assert.ok(gs.includes('confirmUpdate'));
   assert.doesNotThrow(() => new vm.Script(gs, { filename: 'Code.gs' }));
   assert.ok(gs.includes('const REG_PREFIX = "REG-";'));
   assert.ok(!gs.includes('Sheet_Row'));
@@ -569,6 +587,17 @@ test('Apps Script URL validator, payload builder, and response mapper match Code
   assert.equal(lockedResult.status, 'locked');
   assert.equal(lockedResult.serialNo, 1);
   assert.equal(lockedResult.summary, undefined);
+
+  const duplicateResult = mapApiResponseToSubmissionResult(
+    { status: 'duplicate', registrationId: 'REG-0001', serialNo: 1 },
+    payload,
+  );
+  assert.equal(duplicateResult.status, 'duplicate');
+  assert.equal(duplicateResult.message, DUPLICATE_MOBILE_PROMPT_HI);
+
+  const confirmedPayload = buildSubmissionPayload(form, { confirmUpdate: true });
+  assert.equal(payload.confirmUpdate, 'false');
+  assert.equal(confirmedPayload.confirmUpdate, 'true');
 
   const errorResult = mapApiResponseToSubmissionResult(
     { status: 'error', busy: true, message: 'Server is busy' },
