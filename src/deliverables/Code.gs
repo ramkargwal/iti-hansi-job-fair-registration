@@ -2,10 +2,7 @@
 // Google Apps Script Backend (Code.gs)
 
 const SHEET_NAME = "Sheet1";
-const LOG_SHEET_NAME = "Update_Log";
 const REG_PREFIX = "REG-";
-const SAVE_BACKUP_LOG = true; // Save previous row in Update_Log before overwriting
-const ALLOW_UPDATES = true;   // Set to false during verification to lock edits
 
 // Change to true to make Aadhaar Number mandatory
 const AADHAAR_REQUIRED = false;
@@ -35,8 +32,6 @@ const SHEET_HEADERS = [
   "Updated_At",
   "Status"
 ];
-
-const UPDATE_LOG_HEADERS = ["Logged_At"].concat(SHEET_HEADERS);
 
 const ALLOWED_GENDER = ["Male", "Female"];
 const ALLOWED_CATEGORY = ["General", "OBC", "SC", "ST", "EWS"];
@@ -122,26 +117,6 @@ function setupSheet() {
   sheet.getRange(1, 6, maxRows, 1).setNumberFormat("@");  // F: DOB
   sheet.getRange(1, 9, maxRows, 1).setNumberFormat("@");  // I: Aadhaar_No
   sheet.getRange(1, 10, maxRows, 1).setNumberFormat("@"); // J: Mobile_No
-
-  ensureLogSheet(ss);
-}
-
-function ensureLogSheet(ss) {
-  let logSheet = ss.getSheetByName(LOG_SHEET_NAME);
-  if (!logSheet) logSheet = ss.insertSheet(LOG_SHEET_NAME);
-  if (logSheet.getLastRow() === 0) {
-    logSheet.getRange(1, 1, 1, UPDATE_LOG_HEADERS.length).setValues([UPDATE_LOG_HEADERS]);
-    logSheet.getRange(1, 1, 1, UPDATE_LOG_HEADERS.length)
-      .setFontWeight("bold")
-      .setBackground("#334155")
-      .setFontColor("#ffffff");
-    logSheet.setFrozenRows(1);
-    const logMaxRows = logSheet.getMaxRows();
-    logSheet.getRange(1, 7, logMaxRows, 1).setNumberFormat("@");
-    logSheet.getRange(1, 10, logMaxRows, 1).setNumberFormat("@");
-    logSheet.getRange(1, 11, logMaxRows, 1).setNumberFormat("@");
-  }
-  return logSheet;
 }
 
 function doGet() {
@@ -231,12 +206,13 @@ function formatRegId(num) {
   return REG_PREFIX + ("0000" + String(num)).slice(-4);
 }
 
-function getNextRegNumber(sheet) {
+function getNextRegNumber(sheet, lastRow) {
   const props = PropertiesService.getScriptProperties();
   let lastNum = parseInt(props.getProperty("LAST_REG_NO") || "0", 10);
   if (isNaN(lastNum) || lastNum < 0) lastNum = 0;
-  const lastRow = sheet.getLastRow();
-  if (lastRow > 1) {
+
+  // Only read the last row ID if counter is not yet initialized in PropertiesService
+  if (lastNum === 0 && lastRow > 1) {
     const idValues = sheet.getRange(2, 2, lastRow - 1, 1).getValues();
     for (let i = 0; i < idValues.length; i++) {
       const rawId = String(idValues[i][0] || "").trim();
@@ -246,6 +222,7 @@ function getNextRegNumber(sheet) {
       }
     }
   }
+
   const nextNum = lastNum + 1;
   props.setProperty("LAST_REG_NO", String(nextNum));
   return nextNum;
@@ -258,7 +235,7 @@ function doPost(e) {
   }
 
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(15000)) {
+  if (!lock.tryLock(10000)) {
     return jsonResponse({
       status: "error",
       busy: true,
@@ -328,56 +305,9 @@ function doPost(e) {
 
     const nowISO = new Date().toISOString();
     const lastRow = sheet.getLastRow();
-    let existingRowIndex = -1;
-    if (lastRow > 1) {
-      const mobileValues = sheet.getRange(2, 10, lastRow - 1, 1).getValues();
-      for (let i = 0; i < mobileValues.length; i++) {
-        if (normalizeMobile(mobileValues[i][0]) === mobile) { existingRowIndex = i + 2; break; }
-      }
-    }
-
-    if (existingRowIndex !== -1) {
-      const oldRow = sheet.getRange(existingRowIndex, 1, 1, SHEET_HEADERS.length).getValues()[0];
-      if (!ALLOW_UPDATES) {
-        return jsonResponse({
-          status: "locked",
-          registrationId: String(oldRow[1] || ""),
-          serialNo: oldRow[0],
-          message: "Updates are closed — your existing Registration ID is shown below."
-        });
-      }
-      const confirmUpdate = String(data.confirmUpdate || "").trim().toLowerCase() === "true";
-      if (!confirmUpdate) {
-        return jsonResponse({
-          status: "duplicate",
-          registrationId: String(oldRow[1] || ""),
-          serialNo: oldRow[0],
-          message: "इस मोबाइल नंबर से पहले ही आपके द्वारा रजिस्ट्रेशन किया जा चुका है। क्या आप उसे अपडेट करना चाहते हैं?"
-        });
-      }
-      if (SAVE_BACKUP_LOG) {
-        const logSheet = ensureLogSheet(ss);
-        logSheet.getRange(logSheet.getLastRow() + 1, 1, 1, UPDATE_LOG_HEADERS.length).setValues([[nowISO].concat(oldRow)]);
-      }
-      const updatedRow = [
-        oldRow[0], String(oldRow[1] || ""), oldRow[2], sanitizeForSheet(candidateName),
-        sanitizeForSheet(fatherName), dob, gender, category, aadhaar, mobile,
-        sanitizeForSheet(email), sanitizeForSheet(address), state, district,
-        qualification, streamTrade, streamTrade === "Other" ? sanitizeForSheet(otherDetails) : "",
-        sanitizeForSheet(institutionName), passoutYear, experienceStatus, experienceYears, nowISO, "Updated"
-      ];
-      sheet.getRange(existingRowIndex, 1, 1, SHEET_HEADERS.length).setValues([updatedRow]);
-      return jsonResponse({
-        status: "updated",
-        registrationId: String(oldRow[1] || ""),
-        serialNo: oldRow[0],
-        updatedAt: nowISO,
-        message: "Your details have been updated — your existing Registration ID remains the same."
-      });
-    }
-
-    const registrationId = formatRegId(getNextRegNumber(sheet));
     const serialNo = lastRow;
+    const registrationId = formatRegId(getNextRegNumber(sheet, lastRow));
+
     const newRow = [
       serialNo, registrationId, nowISO, sanitizeForSheet(candidateName),
       sanitizeForSheet(fatherName), dob, gender, category, aadhaar, mobile,
@@ -385,6 +315,7 @@ function doPost(e) {
       qualification, streamTrade, streamTrade === "Other" ? sanitizeForSheet(otherDetails) : "",
       sanitizeForSheet(institutionName), passoutYear, experienceStatus, experienceYears, "", "New"
     ];
+
     sheet.getRange(lastRow + 1, 1, 1, SHEET_HEADERS.length).setValues([newRow]);
     return jsonResponse({
       status: "success",

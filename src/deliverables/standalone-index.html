@@ -123,16 +123,6 @@
     .summary-table td { color: var(--text); font-weight: 600; word-break: break-word; }
     .slip-note { margin: 0 0 18px; padding: 10px 12px; background: #f1f5f9; border-radius: 8px; font-size: 14px; text-align: center; }
     .slip-actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
-    .modal-backdrop {
-      position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
-      padding: 16px; background: rgba(15, 23, 42, 0.5);
-    }
-    .modal-card {
-      width: 100%; max-width: 420px; background: #fff; border: 1px solid #e2e8f0;
-      border-radius: 12px; padding: 22px 20px; box-shadow: 0 16px 36px rgba(15, 23, 42, 0.22);
-    }
-    .modal-message { margin: 0 0 18px; text-align: center; font-size: 16px; font-weight: 600; color: var(--text); line-height: 1.55; }
-    .modal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     @media (min-width: 640px) {
       body { padding: 26px 18px 48px; }
       .header-card { padding: 28px 24px; }
@@ -340,16 +330,6 @@
       </div>
     </section>
   </main>
-
-  <div id="duplicateModal" class="modal-backdrop hidden no-print" role="alertdialog" aria-modal="true" aria-labelledby="duplicateModalMsg">
-    <div class="modal-card">
-      <p id="duplicateModalMsg" class="modal-message">इस मोबाइल नंबर से पहले ही आपके द्वारा रजिस्ट्रेशन किया जा चुका है। क्या आप उसे अपडेट करना चाहते हैं?</p>
-      <div class="modal-actions">
-        <button type="button" id="duplicateOkBtn" class="btn-primary">ओके</button>
-        <button type="button" id="duplicateCancelBtn" class="btn-secondary">कैंसिल</button>
-      </div>
-    </div>
-  </div>
 
   <script>
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwVepcF9W7LYt0ix7MJKw8mcbTUxJrXXnlGif4mLR-g40UNPPu9epsfRD1aDJsShILX/exec";
@@ -833,61 +813,6 @@
       }
     }
 
-    const duplicateModal = document.getElementById("duplicateModal");
-    const duplicateModalMsg = document.getElementById("duplicateModalMsg");
-    const duplicateOkBtn = document.getElementById("duplicateOkBtn");
-    const duplicateCancelBtn = document.getElementById("duplicateCancelBtn");
-    let pendingDuplicatePayload = null;
-    let duplicateSubmitting = false;
-
-    function openDuplicateModal(payload, message) {
-      pendingDuplicatePayload = payload;
-      duplicateModalMsg.textContent = message || "इस मोबाइल नंबर से पहले ही आपके द्वारा रजिस्ट्रेशन किया जा चुका है। क्या आप उसे अपडेट करना चाहते हैं?";
-      duplicateModal.classList.remove("hidden");
-      setTimeout(function() { duplicateOkBtn.focus(); }, 40);
-    }
-
-    function closeDuplicateModal() {
-      duplicateModal.classList.add("hidden");
-      duplicateOkBtn.disabled = false;
-      duplicateCancelBtn.disabled = false;
-      duplicateOkBtn.textContent = "ओके";
-      duplicateSubmitting = false;
-    }
-
-    async function submitPayload(payload, confirmUpdate) {
-      const params = new URLSearchParams();
-      Object.keys(payload).forEach(function(k){ params.append(k, payload[k]); });
-      params.append("confirmUpdate", confirmUpdate ? "true" : "false");
-      submitBtn.disabled = true; setBannerError("");
-      if (confirmUpdate) {
-        duplicateSubmitting = true;
-        duplicateOkBtn.disabled = true;
-        duplicateCancelBtn.disabled = true;
-        duplicateOkBtn.textContent = "अपडेट हो रहा है...";
-      }
-      try {
-        const result = await sendWithRetry(params);
-        if (result && result.status === "duplicate") {
-          openDuplicateModal(payload, result.message);
-          return;
-        }
-        closeDuplicateModal();
-        pendingDuplicatePayload = null;
-        if (result && (result.status === "success" || result.status === "updated" || result.status === "locked")) showSlip(result, payload);
-        else { setBannerError((result && result.message) || "Unable to submit your registration. Please try again."); window.scrollTo({ top: 0, behavior: "smooth" }); }
-      } catch (err) {
-        closeDuplicateModal();
-        pendingDuplicatePayload = null;
-        setBannerError("Unable to reach the server. Please check your connection and try again.");
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      } finally {
-        submitBtn.disabled = false; submitBtn.textContent = "Submit";
-        duplicateSubmitting = false;
-        duplicateOkBtn.disabled = false; duplicateCancelBtn.disabled = false; duplicateOkBtn.textContent = "ओके";
-      }
-    }
-
     form.addEventListener("submit", async function(e) {
       e.preventDefault();
       if (!SCRIPT_URL || SCRIPT_URL.indexOf("PASTE_YOUR_") !== -1 || !/^https:\/\/script\.google\.com\//.test(SCRIPT_URL.trim())) {
@@ -896,36 +821,21 @@
       }
       const payload = validateForm();
       if (!payload) return;
-      await submitPayload(payload, false);
-    });
-
-    duplicateOkBtn.addEventListener("click", async function() {
-      if (!pendingDuplicatePayload || duplicateSubmitting) return;
-      await submitPayload(pendingDuplicatePayload, true);
-    });
-
-    function handleDuplicateCancel() {
-      if (duplicateSubmitting) return;
-      closeDuplicateModal();
-      pendingDuplicatePayload = null;
-      setBannerError("");
-      touchedFields.mobile = true;
-      setFieldError("mobile", "अपडेट मोबाइल नंबर");
-      if (mobileInput && mobileInput.scrollIntoView) mobileInput.scrollIntoView({ behavior: "smooth", block: "center" });
-      setTimeout(function() { if (mobileInput) mobileInput.focus(); }, 160);
-    }
-
-    duplicateCancelBtn.addEventListener("click", handleDuplicateCancel);
-    duplicateModal.addEventListener("click", function(e) {
-      if (e.target === duplicateModal) handleDuplicateCancel();
-    });
-    document.addEventListener("keydown", function(e) {
-      if (e.key === "Escape" && !duplicateModal.classList.contains("hidden")) handleDuplicateCancel();
+      const params = new URLSearchParams();
+      Object.keys(payload).forEach(function(k){ params.append(k, payload[k]); });
+      submitBtn.disabled = true; setBannerError("");
+      try {
+        const result = await sendWithRetry(params);
+        if (result && (result.status === "success" || result.status === "updated" || result.status === "locked")) showSlip(result, payload);
+        else { setBannerError((result && result.message) || "Unable to submit your registration. Please try again."); window.scrollTo({ top: 0, behavior: "smooth" }); }
+      } catch (err) {
+        setBannerError("Unable to reach the server. Please check your connection and try again.");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } finally { submitBtn.disabled = false; submitBtn.textContent = "Submit"; }
     });
 
     document.getElementById("printBtn").addEventListener("click", function(){ window.print(); });
     document.getElementById("newFormBtn").addEventListener("click", function() {
-      closeDuplicateModal(); pendingDuplicatePayload = null;
       form.reset(); clearAllErrors();
       touchedFields.dob = false; touchedFields.aadhaar = false; touchedFields.mobile = false; touchedFields.email = false;
       streamTradeSelect.innerHTML = "";

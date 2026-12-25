@@ -1,18 +1,15 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ConfirmationSlip } from './components/ConfirmationSlip';
-import { DuplicateConfirmModal } from './components/DuplicateConfirmModal';
 import { RegistrationForm } from './components/RegistrationForm';
 import {
   AppsScriptApiResponse,
   DEFAULT_SCRIPT_URL,
-  DUPLICATE_MOBILE_PROMPT_HI,
   FormErrors,
   FormFieldKey,
   LiveValidatedFieldKey,
   QualificationKey,
   RegistrationFormData,
   SubmissionResult,
-  UPDATE_MOBILE_ERROR_HI,
   buildSubmissionPayload,
   createEmptyFormData,
   getLiveFieldFeedback,
@@ -66,7 +63,7 @@ async function sendToAppsScriptWithRetry(
       onStatusLabel('Submitting...');
     } else {
       onStatusLabel(`Server is busy, retrying... (${attempt}/2)`);
-      await wait(2500);
+      await wait(2000);
     }
 
     try {
@@ -94,11 +91,6 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [submitLabel, setSubmitLabel] = useState('Submitting...');
   const [slipResult, setSlipResult] = useState<SubmissionResult | null>(null);
-  const [duplicatePrompt, setDuplicatePrompt] = useState<{ open: boolean; message: string }>({
-    open: false,
-    message: DUPLICATE_MOBILE_PROMPT_HI,
-  });
-  const pendingFocusFieldRef = useRef<((field: FormFieldKey) => void) | null>(null);
 
   const clearErrorKeys = (keys: FormFieldKey[]) => {
     setErrors((prev) => {
@@ -209,54 +201,7 @@ export default function App() {
     setBannerError('');
   };
 
-  const submitPayload = async (
-    payload: Record<string, string>,
-    options: { fromConfirmModal?: boolean } = {},
-  ) => {
-    const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(payload)) {
-      params.append(key, value);
-    }
-
-    setErrors({});
-    setBannerError('');
-    setSubmitting(true);
-    setSubmitLabel(options.fromConfirmModal ? 'Updating...' : 'Submitting...');
-
-    try {
-      const apiResponse = await sendToAppsScriptWithRetry(SCRIPT_URL, params, setSubmitLabel);
-      const result = mapApiResponseToSubmissionResult(apiResponse || {}, payload);
-
-      if (result.status === 'duplicate') {
-        setDuplicatePrompt({
-          open: true,
-          message: result.message || DUPLICATE_MOBILE_PROMPT_HI,
-        });
-        return;
-      }
-
-      if (result.status === 'error') {
-        setDuplicatePrompt((prev) => (prev.open ? { ...prev, open: false } : prev));
-        setBannerError(result.message);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-
-      setDuplicatePrompt((prev) => (prev.open ? { ...prev, open: false } : prev));
-      setSlipResult(result);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {
-      setDuplicatePrompt((prev) => (prev.open ? { ...prev, open: false } : prev));
-      setBannerError('Unable to reach the server. Please check your connection and try again.');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } finally {
-      setSubmitting(false);
-      setSubmitLabel('Submitting...');
-    }
-  };
-
   const handleSubmit = async (focusField: (field: FormFieldKey) => void) => {
-    pendingFocusFieldRef.current = focusField;
     if (!isValidScriptUrl(SCRIPT_URL)) {
       setBannerError(
         'Warning: This form is not connected to the server yet. Please ask the administrator to configure SCRIPT_URL.',
@@ -279,28 +224,35 @@ export default function App() {
       return;
     }
 
-    const payload = buildSubmissionPayload(formData, { confirmUpdate: false });
-    await submitPayload(payload);
-  };
+    const payload = buildSubmissionPayload(formData);
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(payload)) {
+      params.append(key, value);
+    }
 
-  const handleDuplicateConfirm = async () => {
-    const payload = buildSubmissionPayload(formData, { confirmUpdate: true });
-    await submitPayload(payload, { fromConfirmModal: true });
-  };
-
-  const handleDuplicateCancel = () => {
-    setDuplicatePrompt((prev) => ({ ...prev, open: false }));
+    setErrors({});
     setBannerError('');
-    setTouched((prev) => ({ ...prev, mobile: true }));
-    setErrors((prev) => ({ ...prev, mobile: UPDATE_MOBILE_ERROR_HI }));
-    if (pendingFocusFieldRef.current) {
-      pendingFocusFieldRef.current('mobile');
-    } else {
-      const mobileEl = document.getElementById('mobile');
-      if (mobileEl) {
-        mobileEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        window.setTimeout(() => mobileEl.focus(), 160);
+    setSubmitting(true);
+    setSubmitLabel('Submitting...');
+
+    try {
+      const apiResponse = await sendToAppsScriptWithRetry(SCRIPT_URL, params, setSubmitLabel);
+      const result = mapApiResponseToSubmissionResult(apiResponse || {}, payload);
+
+      if (result.status === 'error') {
+        setBannerError(result.message);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
       }
+
+      setSlipResult(result);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      setBannerError('Unable to reach the server. Please check your connection and try again.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setSubmitting(false);
+      setSubmitLabel('Submitting...');
     }
   };
 
@@ -311,7 +263,6 @@ export default function App() {
     setBannerError('');
     setSubmitting(false);
     setSubmitLabel('Submitting...');
-    setDuplicatePrompt({ open: false, message: DUPLICATE_MOBILE_PROMPT_HI });
     setSlipResult(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -347,13 +298,6 @@ export default function App() {
           />
         )}
       </main>
-      <DuplicateConfirmModal
-        open={duplicatePrompt.open}
-        message={duplicatePrompt.message}
-        submitting={submitting}
-        onConfirm={handleDuplicateConfirm}
-        onCancel={handleDuplicateCancel}
-      />
     </div>
   );
 }

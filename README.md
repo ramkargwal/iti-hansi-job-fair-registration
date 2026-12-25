@@ -22,16 +22,14 @@ A mobile-first online candidate registration portal built for the **Government I
 - **Accessibility & UX**: Native semantic HTML controls, clear `role="alert"` inline error messages, auto-scroll and focus to the first invalid field on submit, and 44px+ touch-friendly controls.
 - **Spam & Sheet Safety**: Hidden honeypot field (`website`) and formula-injection sanitization (`=`, `+`, `-`, `@`, tab, CR) before storing values.
 
-### Duplicate Handling & Printable Confirmation Slip
-- **Registration ID generation**: Sequential formatted IDs (`REG-0001`, `REG-0002`, ...) with serial numbering.
-- **Update existing registration**: Re-submitting with the same mobile number updates the existing record while preserving the original Registration ID and Serial Number (and saves the prior snapshot to the update log).
-- **Lock mode support**: Supports locking edits (`allowUpdates: false`) so returning candidates only view their existing ID.
+### Registration & Printable Confirmation Slip
+- **Fast Append-Only Registration**: Every valid submission is appended immediately with a new sequential Registration ID (`REG-0001`, `REG-0002`, ...) and Serial Number—no duplicate mobile cross-check or overwriting.
 - **A4 Print-Ready Slip**: Dedicated confirmation slip displaying Registration ID, Serial Number, candidate summary, timestamp, and `Print / Save` / `Fill New Form` actions with `@media print` styling.
 
 ### Persistence & Google Apps Script Deliverables
 - **Live Google Sheets Integration**: Both the React/Vite app (`src/App.tsx`, configurable via `VITE_SCRIPT_URL`) and `src/deliverables/standalone-index.html` submit directly to the deployed Google Apps Script `/exec` endpoint with retry handling for busy responses.
 - **Production Backend (`src/deliverables/`)**:
-  - `src/deliverables/Code.gs`: Google Apps Script backend managing a 23-column `Sheet1` schema and 24-column `Update_Log` backup sheet, server-side validation, `LockService` concurrency protection, and `PropertiesService` counter tracking.
+  - `src/deliverables/Code.gs`: Lightweight Google Apps Script backend appending rows to the 23-column `Sheet1` schema with server-side validation, `LockService` concurrency protection, and O(1) `PropertiesService` counter tracking.
   - `src/deliverables/standalone-index.html`: Self-contained HTML/CSS/JS frontend with the `/exec` URL configured.
 
 ## Tech Stack
