@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Government ITI Hansi - Mega Job Fair</title>
+  <style>
+    :root {
+      --primary: #0b4f8a;
+      --primary-dark: #083b68;
+      --bg: #f3f6fb;
+      --card: #ffffff;
+      --text: #102438;
+      --muted: #4b6075;
+      --border: #cbd5e1;
+      --error: #b91c1c;
+      --error-bg: #fef2f2;
+      --success-bg: #ecfdf5;
+      --success-border: #15803d;
+      --success-text: #14532d;
+      --updated-bg: #eff6ff;
+      --updated-border: #1d4ed8;
+      --updated-text: #1e3a8a;
+      --locked-bg: #fffbeb;
+      --locked-border: #b45309;
+      --locked-text: #78350f;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px 12px 40px;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+    }
+    .container { width: 100%; max-width: 780px; margin: 0 auto; }
+    .header-card {
+      background: linear-gradient(135deg, #0b4f8a 0%, #0d5da3 100%);
+      color: #fff;
+      border-radius: 12px;
+      padding: 24px 18px;
+      text-align: center;
+      box-shadow: 0 6px 18px rgba(11,79,138,.16);
+      margin-bottom: 18px;
+    }
+    .header-line-1 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.3; }
+    .header-line-2 { margin: 6px 0 4px; font-size: 20px; font-weight: 600; line-height: 1.35; }
+    .header-line-3 { margin: 0; font-size: 16px; font-weight: 500; opacity: .95; }
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 4px 14px rgba(15,23,42,.05);
+      padding: 20px 16px;
+      margin-bottom: 16px;
+    }
+    .section-title {
+      margin: 0 0 16px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid #e2e8f0;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field.full { grid-column: 1 / -1; }
+    label, .field-label { font-size: 15px; font-weight: 600; color: var(--text); }
+    .req { color: var(--error); margin-left: 2px; }
+    .opt { color: var(--muted); font-weight: 400; font-size: 13px; }
+    input[type="text"], input[type="tel"], input[type="email"], input[type="date"], select, textarea {
+      width: 100%; min-height: 44px; padding: 10px 12px;
+      border: 1.5px solid var(--border); border-radius: 8px;
+      background: #fff; color: var(--text); font-family: inherit; font-size: 16px; line-height: 1.4;
+    }
+    textarea { min-height: 92px; resize: vertical; }
+    input:focus, select:focus, textarea:focus {
+      outline: none; border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(11,79,138,.18);
+    }
+    .invalid { border-color: var(--error) !important; background-color: var(--error-bg) !important; }
+    .error-msg { margin: 0; color: var(--error); font-size: 13.5px; font-weight: 500; display: none; }
+    .error-msg.visible { display: block; }
+    .radio-group { display: flex; flex-wrap: wrap; gap: 10px; }
+    .radio-option {
+      display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px;
+      border: 1.5px solid var(--border); border-radius: 8px; background: #fff; cursor: pointer;
+      font-size: 15px; font-weight: 500; user-select: none;
+    }
+    .radio-option:has(input:checked) { border-color: var(--primary); background: #eef5fc; color: var(--primary-dark); font-weight: 600; }
+    .radio-option input[type="radio"] { width: 18px; height: 18px; accent-color: var(--primary); margin: 0; }
+    .radio-group.invalid-group .radio-option { border-color: var(--error); background: var(--error-bg); }
+    .hidden { display: none !important; }
+    .form-banner-error {
+      background: var(--error-bg); border: 1.5px solid var(--error); color: var(--error);
+      border-radius: 10px; padding: 12px 14px; font-size: 14.5px; font-weight: 600;
+      margin-bottom: 16px; display: none;
+    }
+    .form-banner-error.visible { display: block; }
+    .submit-wrap { margin-top: 8px; }
+    .btn-primary, .btn-secondary {
+      width: 100%; min-height: 48px; padding: 12px 18px; border-radius: 10px;
+      border: none; font-family: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-dark); }
+    .btn-primary:disabled { opacity: .72; cursor: not-allowed; }
+    .btn-secondary { background: #fff; color: var(--primary); border: 1.5px solid var(--primary); }
+    .btn-secondary:hover { background: #eef5fc; }
+    .slip-banner { border-radius: 10px; padding: 14px 16px; font-size: 17px; font-weight: 700; margin-bottom: 18px; border: 1.5px solid transparent; }
+    .slip-banner.status-success { background: var(--success-bg); border-color: var(--success-border); color: var(--success-text); }
+    .slip-banner.status-updated { background: var(--updated-bg); border-color: var(--updated-border); color: var(--updated-text); }
+    .slip-banner.status-locked { background: var(--locked-bg); border-color: var(--locked-border); color: var(--locked-text); }
+    .id-boxes { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 18px; }
+    .id-box { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 14px; text-align: center; background: #f8fafc; }
+    .id-label { font-size: 14px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+    .id-value { font-size: 26px; font-weight: 800; color: var(--primary); letter-spacing: .4px; word-break: break-word; }
+    .summary-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+    .summary-table th, .summary-table td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; font-size: 15px; }
+    .summary-table th { width: 40%; color: var(--muted); font-weight: 600; }
+    .summary-table td { color: var(--text); font-weight: 600; word-break: break-word; }
+    .slip-note { margin: 0 0 18px; padding: 10px 12px; background: #f1f5f9; border-radius: 8px; font-size: 14px; text-align: center; }
+    .slip-actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 640px) {
+      body { padding: 26px 18px 48px; }
+      .header-card { padding: 28px 24px; }
+      .header-line-1 { font-size: 28px; }
+      .header-line-2 { font-size: 22px; }
+      .card { padding: 24px; }
+      .grid, .id-boxes, .slip-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media print {
+      @page { size: A4 portrait; margin: 14mm; }
+      body { background: #fff !important; padding: 0 !important; }
+      .header-card { background: #fff !important; color: #0b4f8a !important; border: 2px solid #0b4f8a !important; box-shadow: none !important; }
+      .card { box-shadow: none !important; border: 1.5px solid #0b4f8a !important; }
+      .no-print, .slip-actions, #registrationForm { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="header-card">
+      <p class="header-line-1">Government ITI Hansi</p>
+      <p class="header-line-2">Mega Job Fair</p>
+      <p class="header-line-3">28 December 2026</p>
+    </header>
+
+    <form id="registrationForm" novalidate>
+      <div id="formBannerError" class="form-banner-error" role="alert" aria-live="polite"></div>
+
+      <section class="card" aria-labelledby="sec1Title">
+        <h2 id="sec1Title" class="section-title">Personal Information</h2>
+        <div class="grid">
+          <div class="field">
+            <label for="candidateName">Candidate Name <span class="req">*</span></label>
+            <input type="text" id="candidateName" name="candidateName" autocomplete="name" placeholder="Enter your full name">
+            <p class="error-msg" id="err-candidateName" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="fatherName">Father's Name <span class="req">*</span></label>
+            <input type="text" id="fatherName" name="fatherName" placeholder="Enter father's full name">
+            <p class="error-msg" id="err-fatherName" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="dob">Date of Birth <span class="req">*</span></label>
+            <input type="date" id="dob" name="dob">
+            <p class="error-msg" id="err-dob" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="category">Category <span class="req">*</span></label>
+            <select id="category" name="category">
+              <option value="">-- Select --</option>
+              <option value="General">General</option>
+              <option value="OBC">OBC</option>
+              <option value="SC">SC</option>
+              <option value="ST">ST</option>
+              <option value="EWS">EWS</option>
+            </select>
+            <p class="error-msg" id="err-category" role="alert"></p>
+          </div>
+          <div class="field full">
+            <span class="field-label">Gender <span class="req">*</span></span>
+            <div class="radio-group" id="genderGroup" role="radiogroup" aria-label="Gender">
+              <label class="radio-option"><input type="radio" name="gender" value="Male"><span>Male</span></label>
+              <label class="radio-option"><input type="radio" name="gender" value="Female"><span>Female</span></label>
+            </div>
+            <p class="error-msg" id="err-gender" role="alert"></p>
+          </div>
+          <div class="field full">
+            <!-- To make Aadhaar mandatory: set AADHAAR_REQUIRED = true below and replace (Optional) with * -->
+            <label for="aadhaar">Aadhaar Number <span class="opt">(Optional)</span></label>
+            <input type="text" id="aadhaar" name="aadhaar" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Enter 12 digits">
+            <p class="error-msg" id="err-aadhaar" role="alert"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="sec2Title">
+        <h2 id="sec2Title" class="section-title">Contact and Address</h2>
+        <div class="grid">
+          <div class="field">
+            <label for="mobile">Mobile Number <span class="req">*</span></label>
+            <input type="tel" id="mobile" name="mobile" inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="10-digit mobile number">
+            <p class="error-msg" id="err-mobile" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="email">Email ID <span class="req">*</span></label>
+            <input type="email" id="email" name="email" autocomplete="email" placeholder="Enter your email ID">
+            <p class="error-msg" id="err-email" role="alert"></p>
+          </div>
+          <div class="field full">
+            <label for="state">State <span class="req">*</span></label>
+            <select id="state" name="state">
+              <option value="">-- Select --</option>
+              <option value="Haryana">Haryana</option>
+              <option value="Rajasthan">Rajasthan</option>
+              <option value="Punjab">Punjab</option>
+              <option value="Uttar Pradesh">Uttar Pradesh</option>
+              <option value="Himachal Pradesh">Himachal Pradesh</option>
+              <option value="Uttarakhand">Uttarakhand</option>
+              <option value="Other">Other</option>
+            </select>
+            <p class="error-msg" id="err-state" role="alert"></p>
+          </div>
+          <div class="field full hidden" id="districtWrap">
+            <label for="district">District <span class="req">*</span></label>
+            <select id="district" name="district"><option value="">-- Select --</option></select>
+            <p class="error-msg" id="err-district" role="alert"></p>
+          </div>
+          <div class="field full">
+            <label for="address">Full Address <span class="req">*</span></label>
+            <textarea id="address" name="address" placeholder="House number, street, village or city address"></textarea>
+            <p class="error-msg" id="err-address" role="alert"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="sec3Title">
+        <h2 id="sec3Title" class="section-title">Educational Qualification</h2>
+        <div class="grid">
+          <div class="field full">
+            <span class="field-label">Qualification <span class="req">*</span></span>
+            <div class="radio-group" id="qualificationGroup" role="radiogroup" aria-label="Qualification">
+              <label class="radio-option"><input type="radio" name="qualification" value="10th"><span>10th</span></label>
+              <label class="radio-option"><input type="radio" name="qualification" value="12th"><span>12th</span></label>
+              <label class="radio-option"><input type="radio" name="qualification" value="ITI"><span>ITI</span></label>
+              <label class="radio-option"><input type="radio" name="qualification" value="Diploma"><span>Diploma</span></label>
+              <label class="radio-option"><input type="radio" name="qualification" value="Graduation"><span>Graduation</span></label>
+            </div>
+            <p class="error-msg" id="err-qualification" role="alert"></p>
+          </div>
+          <div class="field full hidden" id="streamTradeWrap">
+            <label for="streamTrade">Stream / Trade / Degree <span class="req">*</span></label>
+            <select id="streamTrade" name="streamTrade"><option value="">-- Select --</option></select>
+            <p class="error-msg" id="err-streamTrade" role="alert"></p>
+          </div>
+          <div class="field full hidden" id="otherDetailsWrap">
+            <label for="otherDetails" id="otherDetailsLabel">Please specify details <span class="req">*</span></label>
+            <input type="text" id="otherDetails" name="otherDetails" placeholder="Enter details here">
+            <p class="error-msg" id="err-otherDetails" role="alert"></p>
+          </div>
+          <div class="field full hidden" id="itiNameWrap">
+            <label for="itiName">ITI Name <span class="req">*</span></label>
+            <select id="itiName" name="itiName"><option value="">-- Select --</option></select>
+            <p class="error-msg" id="err-itiName" role="alert"></p>
+          </div>
+          <div class="field full hidden" id="otherInstitutionNameWrap">
+            <label for="otherInstitutionName">Please specify your ITI name <span class="req">*</span></label>
+            <input type="text" id="otherInstitutionName" name="otherInstitutionName" placeholder="Enter your ITI name">
+            <p class="error-msg" id="err-otherInstitutionName" role="alert"></p>
+          </div>
+          <div class="field full hidden" id="institutionNameWrap">
+            <label for="institutionName" id="institutionNameLabel">Institution Name <span class="req">*</span></label>
+            <input type="text" id="institutionName" name="institutionName" placeholder="Enter institution name">
+            <p class="error-msg" id="err-institutionName" role="alert"></p>
+          </div>
+          <div class="field full">
+            <label for="passoutYear">Passout Year <span class="req">*</span></label>
+            <select id="passoutYear" name="passoutYear"><option value="">-- Select --</option></select>
+            <p class="error-msg" id="err-passoutYear" role="alert"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="sec4Title">
+        <h2 id="sec4Title" class="section-title">Work Experience</h2>
+        <div class="grid">
+          <div class="field full">
+            <span class="field-label">Experience Status <span class="req">*</span></span>
+            <div class="radio-group" id="experienceGroup" role="radiogroup" aria-label="Experience Status">
+              <label class="radio-option"><input type="radio" name="experienceStatus" value="Fresher"><span>Fresher</span></label>
+              <label class="radio-option"><input type="radio" name="experienceStatus" value="Experienced"><span>Experienced</span></label>
+            </div>
+            <p class="error-msg" id="err-experienceStatus" role="alert"></p>
+          </div>
+          <div class="field full hidden" id="experienceYearsWrap">
+            <label for="experienceYears">Years of Experience <span class="req">*</span></label>
+            <select id="experienceYears" name="experienceYears"><option value="">-- Select --</option></select>
+            <p class="error-msg" id="err-experienceYears" role="alert"></p>
+          </div>
+        </div>
+      </section>
+
+      <input type="text" name="website" id="website" style="display:none" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <div class="submit-wrap">
+        <button type="submit" id="submitBtn" class="btn-primary">Submit</button>
+      </div>
+    </form>
+
+    <section id="confirmationSlip" class="card hidden" aria-live="polite">
+      <div id="slipBanner" class="slip-banner"></div>
+      <div class="id-boxes">
+        <div class="id-box">
+          <div class="id-label">Registration ID</div>
+          <div class="id-value" id="slipRegId"></div>
+        </div>
+        <div class="id-box">
+          <div class="id-label">Serial Number</div>
+          <div class="id-value" id="slipSerialNo"></div>
+        </div>
+      </div>
+      <table class="summary-table hidden" id="slipSummaryTable"><tbody id="slipSummaryBody"></tbody></table>
+      <p class="slip-note">Please take a screenshot or keep a printout of this slip for verification.</p>
+      <div class="slip-actions no-print">
+        <button type="button" id="printBtn" class="btn-primary">Print / Save</button>
+        <button type="button" id="newFormBtn" class="btn-secondary">Fill New Form</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SCRIPT_URL = "PASTE_YOUR_GOOGLE_APPS_SCRIPT_EXEC_URL_HERE";
+    const AADHAAR_REQUIRED = false; // Change to true to make Aadhaar mandatory
+
+    const ALLOWED_STATES = ["Haryana", "Rajasthan", "Punjab", "Uttar Pradesh", "Himachal Pradesh", "Uttarakhand", "Other"];
+    const EXPERIENCE_YEARS_OPTIONS = [
+      "1 Year", "2 Years", "3 Years", "4 Years", "5 Years",
+      "6 Years", "7 Years", "8 Years", "9 Years", "10 Years",
+      "More than 10 Years"
+    ];
+    const HARYANA_DISTRICTS = [
+      "Ambala", "Bhiwani", "Charkhi Dadri", "Faridabad", "Fatehabad",
+      "Gurugram", "Hansi", "Hisar", "Jhajjar", "Jind",
+      "Kaithal", "Karnal", "Kurukshetra", "Mahendragarh", "Nuh",
+      "Palwal", "Panchkula", "Panipat", "Rewari", "Rohtak",
+      "Sirsa", "Sonipat", "Yamunanagar"
+    ];
+
+    const OTHER_DETAILS_LABELS = {
+      "10th": "Please specify your board",
+      "12th": "Please specify your stream",
+      "ITI": "Please specify your trade",
+      "Diploma": "Please specify your branch or degree",
+      "Graduation": "Please specify your branch or degree"
+    };
+
+    const INSTITUTION_LABELS = {
+      "10th": "School Name",
+      "12th": "School Name",
+      "ITI": "ITI Name",
+      "Diploma": "Institute Name",
+      "Graduation": "Institute Name"
+    };
+
+    const INSTITUTION_PLACEHOLDERS = {
+      "10th": "Enter your school name",
+      "12th": "Enter your school name",
+      "ITI": "Enter your ITI name",
+      "Diploma": "Enter your institute name",
+      "Graduation": "Enter your institute name"
+    };
+
+    const ITI_NAME_OPTIONS = [
+      "Govt. ITI (Women) Adampur", "Govt. ITI (Women) Hansi", "Govt. ITI (Women) Hisar",
+      "Govt. ITI Adampur", "Govt. ITI Baklana", "Govt. ITI Balsamand",
+      "Govt. ITI Barwala", "Govt. ITI Hansi", "Govt. ITI Hisar",
+      "Govt. ITI Nalwa", "Govt. ITI Piyau Majra", "Govt. ITI Rakhi Shahpur",
+      "Govt. ITI Surewala", "Sainik Pariwar Bhawan ITI Hisar", "Shri Ram Pvt. ITI (Hansi)",
+      "Other"
+    ];
+
+    const QUALIFICATION_OPTIONS = {
+      "10th": ["CBSE", "HBSE", "Other"],
+      "12th": ["Arts", "Commerce", "Medical", "Non-Medical", "Other"],
+      "ITI": [
+        "Arch. Draughtsman", "Attendant Operator", "Basic Cosmetology", "CAED",
+        "Carpenter", "CHNM", "COPA", "Dental Lab Technician",
+        "Draughtsman (Civil)", "Draughtsman (Mech.)", "Dress Making", "Electrician",
+        "Electronics Mechanic", "Fashion Design Tech.", "Fire Tech. & Safety", "Fitter",
+        "Food Production (Gen.)", "Forger & Heat Treater", "Foundryman", "HSI",
+        "ICTSM", "Instrument Mechanic", "Lab Assistant", "Machinist",
+        "Mason", "Mech. Agri. Machinery", "Mech. Auto Elec.", "Mechanic (Diesel)",
+        "Mechanic (RAC)", "Mechanic (Tractor)", "MMV", "Painter (Gen.)",
+        "Plastic Processing Op.", "Plumber", "Pump Operator cum Mech.", "Sewing Technology",
+        "Sheet Metal Worker", "Solar Tech. (Elec.)", "SOT (Embroidery)", "Steno (English)",
+        "Steno (Hindi)", "Surveyor", "Tech. Power Electronics", "Tool & Die Maker",
+        "Turner", "Welder", "Wireman", "Other"
+      ],
+      "Diploma": [
+        "Automobile Engineering", "Chemical Engineering", "Civil Engineering",
+        "Computer Science / IT", "D.Pharma", "Electrical Engineering",
+        "Electronics and Communication", "Hotel Management", "Mechanical Engineering",
+        "Textile Engineering", "Other"
+      ],
+      "Graduation": [
+        "B.A.", "B.Arch", "B.Com.", "B.Ed.", "B.Lib", "B.P.Ed", "B.Pharm", "B.Sc.",
+        "B.Sc. (Agriculture)", "B.Sc. (Nursing)", "B.Tech / B.E.", "B.Voc",
+        "BAMS / BMS", "BBA", "BCA", "BDS", "BFA", "BHM", "LLB", "MBBS", "Other"
+      ]
+    };
+
+    const VERHOEFF_D = [
+      [0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],
+      [3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],
+      [6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],
+      [9,8,7,6,5,4,3,2,1,0]
+    ];
+    const VERHOEFF_P = [
+      [0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],
+      [8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],
+      [2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]
+    ];
+
+    function toTitleCase(raw) {
+      return String(raw || "")
+        .toLowerCase()
+        .replace(/(^|[\s.'-])([a-z])/g, function (_, sep, ch) { return sep + ch.toUpperCase(); });
+    }
+    function isValidISODate(iso) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+      const parts = iso.split("-").map(Number);
+      const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+      return d.getUTCFullYear() === parts[0] && d.getUTCMonth() === parts[1] - 1 && d.getUTCDate() === parts[2];
+    }
+    function calculateAgeYears(dobISO, todayISO) {
+      const b = dobISO.split("-").map(Number);
+      const t = todayISO.split("-").map(Number);
+      let age = t[0] - b[0];
+      if (t[1] < b[1] || (t[1] === b[1] && t[2] < b[2])) age -= 1;
+      return age;
+    }
+    function isValidMobile(mobile) {
+      return /^[6-9][0-9]{9}$/.test(mobile) && !/^(\d)\1{9}$/.test(mobile);
+    }
+    function isValidEmail(email) {
+      const trimmed = String(email || "").trim();
+      return trimmed.indexOf("..") === -1 && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(trimmed);
+    }
+    function validateVerhoeff(num) {
+      if (!/^[2-9]\d{11}$/.test(num)) return false;
+      let c = 0;
+      for (let i = 0; i < num.length; i++) {
+        c = VERHOEFF_D[c][VERHOEFF_P[i % 8][parseInt(num.charAt(num.length - 1 - i), 10)]];
+      }
+      return c === 0;
+    }
+
+    const form = document.getElementById("registrationForm");
+    const submitBtn = document.getElementById("submitBtn");
+    const formBannerError = document.getElementById("formBannerError");
+    const streamTradeWrap = document.getElementById("streamTradeWrap");
+    const streamTradeSelect = document.getElementById("streamTrade");
+    const otherDetailsWrap = document.getElementById("otherDetailsWrap");
+    const otherDetailsLabel = document.getElementById("otherDetailsLabel");
+    const otherDetailsInput = document.getElementById("otherDetails");
+    const itiNameWrap = document.getElementById("itiNameWrap");
+    const itiNameSelect = document.getElementById("itiName");
+    const otherInstitutionNameWrap = document.getElementById("otherInstitutionNameWrap");
+    const otherInstitutionNameInput = document.getElementById("otherInstitutionName");
+    const institutionNameWrap = document.getElementById("institutionNameWrap");
+    const institutionNameLabel = document.getElementById("institutionNameLabel");
+    const institutionNameInput = document.getElementById("institutionName");
+    const stateSelect = document.getElementById("state");
+    const districtWrap = document.getElementById("districtWrap");
+    const districtSelect = document.getElementById("district");
+    const passoutYearSelect = document.getElementById("passoutYear");
+    const experienceYearsWrap = document.getElementById("experienceYearsWrap");
+    const experienceYearsSelect = document.getElementById("experienceYears");
+    const dobInput = document.getElementById("dob");
+    const mobileInput = document.getElementById("mobile");
+    const aadhaarInput = document.getElementById("aadhaar");
+    const confirmationSlip = document.getElementById("confirmationSlip");
+    const slipBanner = document.getElementById("slipBanner");
+    const slipRegId = document.getElementById("slipRegId");
+    const slipSerialNo = document.getElementById("slipSerialNo");
+    const slipSummaryTable = document.getElementById("slipSummaryTable");
+    const slipSummaryBody = document.getElementById("slipSummaryBody");
+
+    function getTodayISO() {
+      const now = new Date();
+      return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+    }
+
+    for (let y = 2026; y >= 2000; y--) {
+      const opt = document.createElement("option");
+      opt.value = String(y); opt.textContent = String(y);
+      passoutYearSelect.appendChild(opt);
+    }
+    HARYANA_DISTRICTS.forEach(function(dist) {
+      const opt = document.createElement("option");
+      opt.value = dist; opt.textContent = dist;
+      districtSelect.appendChild(opt);
+    });
+    ITI_NAME_OPTIONS.forEach(function(iti) {
+      const opt = document.createElement("option");
+      opt.value = iti; opt.textContent = iti;
+      itiNameSelect.appendChild(opt);
+    });
+    EXPERIENCE_YEARS_OPTIONS.forEach(function(yr) {
+      const opt = document.createElement("option");
+      opt.value = yr; opt.textContent = yr;
+      experienceYearsSelect.appendChild(opt);
+    });
+    dobInput.max = getTodayISO();
+
+    function getSelectedRadioValue(name) {
+      const checked = form.querySelector('input[name="' + name + '"]:checked');
+      return checked ? checked.value : "";
+    }
+    function setBannerError(msg) {
+      formBannerError.textContent = msg || "";
+      formBannerError.classList.toggle("visible", Boolean(msg));
+    }
+    const touchedFields = { dob: false, aadhaar: false, mobile: false, email: false };
+    function setFieldError(key, msg) {
+      const errEl = document.getElementById("err-" + key);
+      if (errEl) { errEl.textContent = msg || ""; errEl.classList.toggle("visible", Boolean(msg)); }
+      if (key === "gender") document.getElementById("genderGroup").classList.toggle("invalid-group", Boolean(msg));
+      else if (key === "qualification") document.getElementById("qualificationGroup").classList.toggle("invalid-group", Boolean(msg));
+      else if (key === "experienceStatus") document.getElementById("experienceGroup").classList.toggle("invalid-group", Boolean(msg));
+      else { const el = document.getElementById(key); if (el) el.classList.toggle("invalid", Boolean(msg)); }
+    }
+    function clearAllErrors() {
+      setBannerError("");
+      ["candidateName","fatherName","dob","gender","category","aadhaar","mobile","email","address","state","district","qualification","streamTrade","otherDetails","itiName","otherInstitutionName","institutionName","passoutYear","experienceStatus","experienceYears"].forEach(function(k){ setFieldError(k,""); });
+    }
+    function getLiveError(key, val, isBlur) {
+      const trimmed = String(val || "").trim();
+      const todayISO = getTodayISO();
+      if (key === "dob") {
+        if (!trimmed) return isBlur ? "Please select your date of birth." : "";
+        if (!isValidISODate(trimmed)) return isBlur ? "Please select a valid date of birth." : "";
+        if (trimmed > todayISO) return "Date of birth cannot be a future date.";
+        if (calculateAgeYears(trimmed, todayISO) < 14) return "Minimum age not qualified (minimum 14 years required).";
+        return "";
+      }
+      if (key === "aadhaar") {
+        const digits = String(val || "").replace(/\D/g, "");
+        if (!digits) return AADHAAR_REQUIRED && isBlur ? "Please enter your 12-digit Aadhaar number." : "";
+        if (digits.length === 12) return validateVerhoeff(digits) ? "" : "Invalid Aadhaar number. Please check all 12 digits.";
+        if (!/^[2-9]/.test(digits)) return "Invalid Aadhaar number. Please check all 12 digits.";
+        return isBlur ? "Aadhaar number must be exactly 12 digits." : "";
+      }
+      if (key === "mobile") {
+        const digits = String(val || "").replace(/\D/g, "");
+        if (!digits) return isBlur ? "Please enter your 10-digit mobile number." : "";
+        if (digits.length === 10) return isValidMobile(digits) ? "" : "Wrong mobile number.";
+        return !/^[6-9]/.test(digits) || isBlur ? "Wrong mobile number." : "";
+      }
+      if (key === "email") {
+        if (!trimmed) return isBlur ? "Please enter your email address." : "";
+        if (isValidEmail(trimmed)) return "";
+        return isBlur ? "Wrong email ID." : "";
+      }
+      return "";
+    }
+    function applyLiveValidation(key, isBlur) {
+      if (isBlur) touchedFields[key] = true;
+      const el = document.getElementById(key);
+      if (!el) return;
+      setFieldError(key, getLiveError(key, el.value, isBlur || touchedFields[key]));
+    }
+    function hideOtherDetailsBox() {
+      otherDetailsWrap.classList.add("hidden");
+      otherDetailsInput.value = "";
+      setFieldError("otherDetails", "");
+    }
+    function hideOtherItiBox() {
+      otherInstitutionNameWrap.classList.add("hidden");
+      otherInstitutionNameInput.value = "";
+      setFieldError("otherInstitutionName", "");
+    }
+    function updateInstitutionBox(q) {
+      itiNameWrap.classList.add("hidden");
+      itiNameSelect.value = "";
+      setFieldError("itiName", "");
+      hideOtherItiBox();
+      institutionNameWrap.classList.add("hidden");
+      institutionNameInput.value = "";
+      setFieldError("institutionName", "");
+      if (!q) return;
+      if (q === "ITI") {
+        itiNameWrap.classList.remove("hidden");
+        return;
+      }
+      institutionNameLabel.textContent = "";
+      institutionNameLabel.appendChild(document.createTextNode((INSTITUTION_LABELS[q] || "Institution Name") + " "));
+      const sp = document.createElement("span"); sp.className = "req"; sp.textContent = "*";
+      institutionNameLabel.appendChild(sp);
+      institutionNameInput.placeholder = INSTITUTION_PLACEHOLDERS[q] || "Enter institution name";
+      institutionNameWrap.classList.remove("hidden");
+    }
+    function populateStreamOptions(q) {
+      streamTradeSelect.innerHTML = "";
+      const ph = document.createElement("option"); ph.value = ""; ph.textContent = "-- Select --";
+      streamTradeSelect.appendChild(ph);
+      (QUALIFICATION_OPTIONS[q] || []).forEach(function(val) {
+        const opt = document.createElement("option"); opt.value = val; opt.textContent = val;
+        streamTradeSelect.appendChild(opt);
+      });
+    }
+
+    form.querySelectorAll('input[name="qualification"]').forEach(function(r) {
+      r.addEventListener("change", function() {
+        setFieldError("qualification", ""); setFieldError("streamTrade", ""); hideOtherDetailsBox();
+        populateStreamOptions(this.value);
+        streamTradeWrap.classList.remove("hidden");
+        updateInstitutionBox(this.value);
+      });
+    });
+    streamTradeSelect.addEventListener("change", function() {
+      setFieldError("streamTrade", "");
+      const q = getSelectedRadioValue("qualification");
+      if (this.value === "Other") {
+        otherDetailsLabel.textContent = "";
+        otherDetailsLabel.appendChild(document.createTextNode((OTHER_DETAILS_LABELS[q] || "Please specify details") + " "));
+        const sp = document.createElement("span"); sp.className = "req"; sp.textContent = "*";
+        otherDetailsLabel.appendChild(sp);
+        otherDetailsWrap.classList.remove("hidden");
+      } else { hideOtherDetailsBox(); }
+    });
+    mobileInput.addEventListener("input", function(){ const c = this.value.replace(/\D/g,"").slice(0,10); if(this.value!==c) this.value=c; applyLiveValidation("mobile", false); });
+    mobileInput.addEventListener("blur", function(){ applyLiveValidation("mobile", true); });
+    aadhaarInput.addEventListener("input", function(){
+      const c = this.value.replace(/\D/g,"").slice(0,12);
+      if(this.value!==c) this.value=c;
+      applyLiveValidation("aadhaar", false);
+    });
+    aadhaarInput.addEventListener("blur", function(){ applyLiveValidation("aadhaar", true); });
+    dobInput.addEventListener("input", function(){ applyLiveValidation("dob", false); });
+    dobInput.addEventListener("change", function(){ applyLiveValidation("dob", true); });
+    dobInput.addEventListener("blur", function(){ applyLiveValidation("dob", true); });
+    const emailInput = document.getElementById("email");
+    emailInput.addEventListener("input", function(){ applyLiveValidation("email", false); });
+    emailInput.addEventListener("blur", function(){ applyLiveValidation("email", true); });
+    ["candidateName","fatherName"].forEach(function(id){
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("input", function(){
+          const pos = this.selectionStart;
+          const formatted = toTitleCase(this.value);
+          if (this.value !== formatted) {
+            this.value = formatted;
+            if (typeof pos === "number") this.setSelectionRange(pos, pos);
+          }
+          setFieldError(id,"");
+        });
+      }
+    });
+    stateSelect.addEventListener("change", function() {
+      setFieldError("state", "");
+      if (this.value === "Haryana") {
+        districtWrap.classList.remove("hidden");
+      } else {
+        districtWrap.classList.add("hidden");
+        districtSelect.value = "";
+        setFieldError("district", "");
+      }
+    });
+    itiNameSelect.addEventListener("change", function() {
+      setFieldError("itiName", "");
+      if (this.value === "Other") {
+        otherInstitutionNameWrap.classList.remove("hidden");
+      } else {
+        hideOtherItiBox();
+      }
+    });
+    form.querySelectorAll('input[name="gender"]').forEach(function(r){ r.addEventListener("change", function(){ setFieldError("gender",""); }); });
+    form.querySelectorAll('input[name="experienceStatus"]').forEach(function(r){
+      r.addEventListener("change", function(){
+        setFieldError("experienceStatus","");
+        if (this.value === "Experienced") {
+          experienceYearsWrap.classList.remove("hidden");
+        } else {
+          experienceYearsWrap.classList.add("hidden");
+          experienceYearsSelect.value = "";
+          setFieldError("experienceYears","");
+        }
+      });
+    });
+    ["category","address","district","otherDetails","otherInstitutionName","institutionName","passoutYear","experienceYears"].forEach(function(id){
+      const el = document.getElementById(id);
+      if (el) { el.addEventListener("input", function(){ setFieldError(id,""); }); el.addEventListener("change", function(){ setFieldError(id,""); }); }
+    });
+
+    function formatDisplayDateTime(iso) {
+      const d = iso ? new Date(iso) : new Date();
+      if (isNaN(d.getTime())) return String(iso || "");
+      return new Intl.DateTimeFormat("en-IN", { day:"2-digit", month:"long", year:"numeric", hour:"2-digit", minute:"2-digit", hour12:true }).format(d);
+    }
+
+    function validateForm() {
+      clearAllErrors();
+      const order = [];
+      function fail(k, msg, focusEl) { setFieldError(k, msg); order.push(focusEl || document.getElementById(k)); }
+      const todayISO = getTodayISO();
+      const d = {
+        candidateName: toTitleCase(document.getElementById("candidateName").value.replace(/\s+/g," ").trim()),
+        fatherName: toTitleCase(document.getElementById("fatherName").value.replace(/\s+/g," ").trim()),
+        dob: dobInput.value.trim(),
+        gender: getSelectedRadioValue("gender"),
+        category: document.getElementById("category").value,
+        aadhaar: aadhaarInput.value.trim(),
+        mobile: mobileInput.value.trim(),
+        email: document.getElementById("email").value.trim(),
+        address: document.getElementById("address").value.trim(),
+        state: stateSelect.value,
+        district: stateSelect.value === "Haryana" ? districtSelect.value : "",
+        qualification: getSelectedRadioValue("qualification"),
+        streamTrade: streamTradeSelect.value,
+        otherDetails: otherDetailsInput.value.trim(),
+        institutionName: getSelectedRadioValue("qualification") === "ITI" ? itiNameSelect.value : institutionNameInput.value.trim(),
+        otherInstitutionName: getSelectedRadioValue("qualification") === "ITI" && itiNameSelect.value === "Other" ? otherInstitutionNameInput.value.trim() : "",
+        passoutYear: passoutYearSelect.value,
+        experienceStatus: getSelectedRadioValue("experienceStatus"),
+        experienceYears: getSelectedRadioValue("experienceStatus") === "Experienced" ? experienceYearsSelect.value : "",
+        website: document.getElementById("website").value
+      };
+      if (d.candidateName.length < 2) fail("candidateName", "Please enter a valid name with at least 2 characters.");
+      if (d.fatherName.length < 2) fail("fatherName", "Please enter a valid father's name (at least 2 characters).");
+      if (!d.dob) fail("dob", "Please select your date of birth.");
+      else if (!isValidISODate(d.dob)) fail("dob", "Please select a valid date of birth.");
+      else if (d.dob > todayISO) fail("dob", "Date of birth cannot be a future date.");
+      else if (calculateAgeYears(d.dob, todayISO) < 14) fail("dob", "Minimum age not qualified (minimum 14 years required).");
+      if (d.gender !== "Male" && d.gender !== "Female") fail("gender", "Please select your gender.", form.querySelector('input[name="gender"]'));
+      if (["General","OBC","SC","ST","EWS"].indexOf(d.category) === -1) fail("category", "Please select your category.");
+      if (AADHAAR_REQUIRED && !d.aadhaar) fail("aadhaar", "Please enter your 12-digit Aadhaar number.");
+      else if (d.aadhaar !== "") {
+        if (!/^\d{12}$/.test(d.aadhaar)) fail("aadhaar", "Aadhaar number must be exactly 12 digits.");
+        else if (!validateVerhoeff(d.aadhaar)) fail("aadhaar", "Invalid Aadhaar number. Please check all 12 digits.");
+      }
+      if (!d.mobile) fail("mobile", "Please enter your 10-digit mobile number.");
+      else if (!isValidMobile(d.mobile)) fail("mobile", "Wrong mobile number.");
+      if (!d.email) fail("email", "Please enter your email address.");
+      else if (!isValidEmail(d.email)) fail("email", "Wrong email ID.");
+      if (!d.state || ALLOWED_STATES.indexOf(d.state) === -1) fail("state", "Please select your state.");
+      else if (d.state === "Haryana" && (!d.district || HARYANA_DISTRICTS.indexOf(d.district) === -1)) fail("district", "Please select your district.");
+      if (!d.address) fail("address", "Please enter your full address.");
+      if (!d.qualification) fail("qualification", "Please select your qualification.", form.querySelector('input[name="qualification"]'));
+      else {
+        if (!d.streamTrade) fail("streamTrade", "Please select your stream / trade / degree.");
+        else if (d.streamTrade === "Other" && !d.otherDetails) fail("otherDetails", (OTHER_DETAILS_LABELS[d.qualification] || "Please specify details") + ".");
+        if (d.qualification === "ITI") {
+          if (!d.institutionName || ITI_NAME_OPTIONS.indexOf(d.institutionName) === -1) fail("itiName", "Please select your ITI name.");
+          else if (d.institutionName === "Other" && d.otherInstitutionName.length < 2) fail("otherInstitutionName", "Please enter your ITI name.");
+        } else if (d.institutionName.length < 2) {
+          fail("institutionName", "Please enter your " + (INSTITUTION_LABELS[d.qualification] || "institution name").toLowerCase().replace(/\biti\b/, "ITI") + ".");
+        }
+      }
+      const yr = parseInt(d.passoutYear, 10);
+      if (!d.passoutYear || isNaN(yr) || yr < 2000 || yr > 2026) fail("passoutYear", "Please select your passout year.");
+      if (d.experienceStatus !== "Fresher" && d.experienceStatus !== "Experienced") fail("experienceStatus", "Please select your experience status.", form.querySelector('input[name="experienceStatus"]'));
+      else if (d.experienceStatus === "Experienced" && EXPERIENCE_YEARS_OPTIONS.indexOf(d.experienceYears) === -1) fail("experienceYears", "Please select your years of experience.");
+      if (order.length > 0) {
+        if (order[0] && order[0].scrollIntoView) order[0].scrollIntoView({ behavior: "smooth", block: "center" });
+        if (order[0] && order[0].focus) setTimeout(function(){ order[0].focus(); }, 180);
+        return null;
+      }
+      d.otherDetails = d.streamTrade === "Other" ? d.otherDetails : "";
+      return d;
+    }
+
+    function appendRow(label, val) {
+      const tr = document.createElement("tr"), th = document.createElement("th"), td = document.createElement("td");
+      th.textContent = label; td.textContent = val; tr.appendChild(th); tr.appendChild(td); slipSummaryBody.appendChild(tr);
+    }
+
+    function showSlip(result, d) {
+      slipBanner.className = "slip-banner";
+      slipSummaryBody.innerHTML = "";
+      if (result.status === "success") { slipBanner.classList.add("status-success"); slipBanner.textContent = "Registration Successful!"; }
+      else if (result.status === "updated") { slipBanner.classList.add("status-updated"); slipBanner.textContent = "Your details have been updated — your existing Registration ID remains the same."; }
+      else { slipBanner.classList.add("status-locked"); slipBanner.textContent = "Updates are closed — your existing Registration ID is shown below."; }
+      slipRegId.textContent = result.registrationId || "";
+      slipSerialNo.textContent = result.serialNo !== undefined && result.serialNo !== null ? String(result.serialNo) : "";
+      if (result.status === "success" || result.status === "updated") {
+        const qual = d.streamTrade === "Other" && d.otherDetails ? d.qualification + " - Other (" + d.otherDetails + ")" : d.qualification + (d.streamTrade ? " - " + d.streamTrade : "");
+        appendRow("Candidate Name", d.candidateName);
+        appendRow("Father's Name", d.fatherName);
+        appendRow("Educational Qualification", qual);
+        appendRow("Experience", d.experienceStatus === "Experienced" ? "Experienced (" + d.experienceYears + ")" : d.experienceStatus);
+        appendRow(result.status === "updated" ? "Updated At" : "Submitted At", formatDisplayDateTime(result.updatedAt || result.submittedAt));
+        slipSummaryTable.classList.remove("hidden");
+      } else { slipSummaryTable.classList.add("hidden"); }
+      form.classList.add("hidden"); confirmationSlip.classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function wait(ms) { return new Promise(function(r){ setTimeout(r, ms); }); }
+    async function sendWithRetry(params) {
+      for (let attempt = 0; attempt <= 2; attempt++) {
+        if (attempt === 0) submitBtn.textContent = "Submitting...";
+        else { submitBtn.textContent = "Server is busy, retrying... (" + attempt + "/2)"; await wait(2500); }
+        try {
+          const res = await fetch(SCRIPT_URL, { method: "POST", body: params });
+          const data = await res.json();
+          if (data && data.busy === true && attempt < 2) continue;
+          return data;
+        } catch (err) { if (attempt < 2) continue; throw err; }
+      }
+    }
+
+    form.addEventListener("submit", async function(e) {
+      e.preventDefault();
+      if (!SCRIPT_URL || SCRIPT_URL.indexOf("PASTE_YOUR_") !== -1 || !/^https:\/\/script\.google\.com\//.test(SCRIPT_URL.trim())) {
+        setBannerError("Warning: This form is not connected to the server yet. Please ask the administrator to configure SCRIPT_URL.");
+        window.scrollTo({ top: 0, behavior: "smooth" }); return;
+      }
+      const payload = validateForm();
+      if (!payload) return;
+      const params = new URLSearchParams();
+      Object.keys(payload).forEach(function(k){ params.append(k, payload[k]); });
+      submitBtn.disabled = true; setBannerError("");
+      try {
+        const result = await sendWithRetry(params);
+        if (result && (result.status === "success" || result.status === "updated" || result.status === "locked")) showSlip(result, payload);
+        else { setBannerError((result && result.message) || "Unable to submit your registration. Please try again."); window.scrollTo({ top: 0, behavior: "smooth" }); }
+      } catch (err) {
+        setBannerError("Unable to reach the server. Please check your connection and try again.");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } finally { submitBtn.disabled = false; submitBtn.textContent = "Submit"; }
+    });
+
+    document.getElementById("printBtn").addEventListener("click", function(){ window.print(); });
+    document.getElementById("newFormBtn").addEventListener("click", function() {
+      form.reset(); clearAllErrors();
+      touchedFields.dob = false; touchedFields.aadhaar = false; touchedFields.mobile = false; touchedFields.email = false;
+      streamTradeSelect.innerHTML = "";
+      const ph = document.createElement("option"); ph.value = ""; ph.textContent = "-- Select --";
+      streamTradeSelect.appendChild(ph);
+      streamTradeWrap.classList.add("hidden"); hideOtherDetailsBox(); updateInstitutionBox("");
+      districtWrap.classList.add("hidden"); districtSelect.value = "";
+      experienceYearsWrap.classList.add("hidden"); experienceYearsSelect.value = "";
+      submitBtn.disabled = false; submitBtn.textContent = "Submit";
+      confirmationSlip.classList.add("hidden"); form.classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  </script>
+</body>
+</html>

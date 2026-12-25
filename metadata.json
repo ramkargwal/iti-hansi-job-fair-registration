@@ -1,0 +1,8 @@
+{
+  "name": "Job fair reg form",
+  "description": "गवर्नमेंट आईटीआई हांसी के मेगा जॉब फेयर (28 दिसंबर 2026) के लिए मोबाइल-फ़र्स्ट हिंदी ऑनलाइन रजिस्ट्रेशन पोर्टल और Google Apps Script पैकेज।",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

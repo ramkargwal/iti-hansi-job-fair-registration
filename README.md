@@ -1,11 +1,86 @@
-<div align="center">
+# Government ITI Hansi — Mega Job Fair Registration Portal
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+A mobile-first online candidate registration portal built for the **Government ITI Hansi Mega Job Fair (28 December 2026)**. It ships both as a standalone React + Vite web application (ready for GitHub Pages deployment) and as a production **Google Apps Script + Google Sheets** deliverable package.
 
-  <h1>Built with AI Studio</h2>
+## Features
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+### Candidate Registration Form
+- **Personal Information**: Candidate Name and Father's Name (auto-formatted to Title Case), Date of Birth (minimum age 14 years enforced), Category (`General`, `OBC`, `SC`, `ST`, `EWS`), Gender (`Male`, `Female`), and optional 12-digit Aadhaar Number.
+- **Contact & Address**: 10-digit Indian Mobile Number, Email ID, State selector (`Haryana`, `Rajasthan`, `Punjab`, `Uttar Pradesh`, `Himachal Pradesh`, `Uttarakhand`, `Other`), conditional **District** dropdown containing all 23 Haryana districts (including `Hansi` and `Hisar`), and Full Address.
+- **Educational Qualification**: Dynamic conditional flows for `10th`, `12th`, `ITI`, `Diploma`, and `Graduation`:
+  - Alphabetically sorted board, stream, trade (47 ITI trades), branch, and degree lists, each ending with an `Other` free-text option.
+  - Dynamic institution label (`School Name`, `ITI Name`, or `Institute Name`).
+  - Curated dropdown of 15 local ITIs (plus `Other` text input) when `ITI` is selected.
+  - Passout Year selector (`2000`–`2026`).
+- **Work Experience**: `Fresher` / `Experienced` selection with a conditional `Years of Experience` dropdown (`1 Year` through `10 Years`, plus `More than 10 Years`).
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+### Real-Time Validation & Security
+- **Live field feedback** (on input/blur) for Date of Birth, Aadhaar, Mobile, and Email without cluttering valid fields.
+- **Verhoeff checksum validation** for optional 12-digit Aadhaar numbers (configurable to mandatory via `AADHAAR_REQUIRED`).
+- **Mobile number normalization** (strips `+91`/`0` prefixes, validates Indian `[6-9]` 10-digit pattern, rejects repeated-digit numbers).
+- **Email format validation** blocking malformed addresses and consecutive dots.
+- **Accessibility & UX**: Native semantic HTML controls, clear `role="alert"` inline error messages, auto-scroll and focus to the first invalid field on submit, and 44px+ touch-friendly controls.
+- **Spam & Sheet Safety**: Hidden honeypot field (`website`) and formula-injection sanitization (`=`, `+`, `-`, `@`, tab, CR) before storing values.
 
-</div>
+### Duplicate Handling & Printable Confirmation Slip
+- **Registration ID generation**: Sequential formatted IDs (`REG-0001`, `REG-0002`, ...) with serial numbering.
+- **Update existing registration**: Re-submitting with the same mobile number updates the existing record while preserving the original Registration ID and Serial Number (and saves the prior snapshot to the update log).
+- **Lock mode support**: Supports locking edits (`allowUpdates: false`) so returning candidates only view their existing ID.
+- **A4 Print-Ready Slip**: Dedicated confirmation slip displaying Registration ID, Serial Number, candidate summary, timestamp, and `Print / Save` / `Fill New Form` actions with `@media print` styling.
+
+### Persistence & Google Apps Script Deliverables
+- **Standalone Web App (Browser Demo)**: Persists registrations and update history in `localStorage` under `hansi_iti_jobfair_demo_store_v1`, ideal for static previews and GitHub Pages.
+- **Production Backend (`src/deliverables/`)**:
+  - `src/deliverables/Code.gs`: Google Apps Script backend managing a 23-column `Sheet1` schema and 24-column `Update_Log` backup sheet, server-side validation, and `PropertiesService` counter tracking.
+  - `src/deliverables/standalone-index.html`: Self-contained HTML/CSS/JS frontend ready to deploy directly inside Google Apps Script Web App.
+
+## Tech Stack
+- **React 19** + **TypeScript**
+- **Vite 8** (configured with `base: './'` for subpath hosting)
+- **Tailwind CSS 4**
+- **Node built-in test runner** (`node:test` + `tsx`)
+
+## Project Structure
+```text
+├── .github/workflows/deploy.yml       # GitHub Pages CI/CD workflow
+├── index.html                         # HTML entry point
+├── vite.config.ts                     # Vite config (base: './')
+├── src/
+│   ├── App.tsx                        # Main state & localStorage store orchestration
+│   ├── index.css                      # Tailwind & print styles
+│   ├── components/
+│   │   ├── RegistrationForm.tsx       # Responsive multi-section form
+│   │   └── ConfirmationSlip.tsx       # Print-ready confirmation slip
+│   ├── utils/
+│   │   ├── registrationLogic.ts       # Pure validation, formatting & store logic
+│   │   └── registrationLogic.test.ts  # Unit tests
+│   └── deliverables/
+│       ├── Code.gs                    # Google Apps Script backend
+│       └── standalone-index.html      # Standalone Apps Script frontend
+```
+
+## Local Development
+
+```bash
+# Install dependencies
+npm install --legacy-peer-deps
+
+# Start development server
+npm run dev
+
+# Run unit tests
+npx --yes tsx --test src/utils/registrationLogic.test.ts
+
+# Type-check
+npm run lint
+
+# Build for production (outputs to dist/)
+npm run build
+```
+
+## Deploying to GitHub Pages
+
+1. Push this repository to GitHub with `main` as your default branch.
+2. In your repository, go to **Settings → Pages**.
+3. Under **Build and deployment → Source**, select **GitHub Actions**.
+4. Every push to `main` (or manual trigger via **Actions → Deploy to GitHub Pages → Run workflow**) builds `./dist` using `npm install --legacy-peer-deps` and deploys it via `actions/deploy-pages@v4`.

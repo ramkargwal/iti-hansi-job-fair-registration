@@ -1,0 +1,271 @@
+import { useEffect, useRef, useState } from 'react';
+import { ConfirmationSlip } from './components/ConfirmationSlip';
+import { RegistrationForm } from './components/RegistrationForm';
+import {
+  DemoStoreState,
+  FormErrors,
+  FormFieldKey,
+  LiveValidatedFieldKey,
+  QualificationKey,
+  RegistrationFormData,
+  SubmissionResult,
+  createEmptyDemoStore,
+  createEmptyFormData,
+  getLiveFieldFeedback,
+  processRegistrationInStore,
+  toTitleCase,
+  validateFormData,
+} from './utils/registrationLogic';
+
+const LIVE_FIELDS: LiveValidatedFieldKey[] = ['dob', 'aadhaar', 'mobile', 'email'];
+
+function isLiveField(field: FormFieldKey): field is LiveValidatedFieldKey {
+  return LIVE_FIELDS.includes(field as LiveValidatedFieldKey);
+}
+
+const STORAGE_KEY = 'hansi_iti_jobfair_demo_store_v1';
+
+const FIELD_ORDER: FormFieldKey[] = [
+  'candidateName',
+  'fatherName',
+  'dob',
+  'category',
+  'gender',
+  'aadhaar',
+  'mobile',
+  'email',
+  'state',
+  'district',
+  'address',
+  'qualification',
+  'streamTrade',
+  'otherDetails',
+  'institutionName',
+  'otherInstitutionName',
+  'passoutYear',
+  'experienceStatus',
+  'experienceYears',
+];
+
+function loadInitialStore(): DemoStoreState {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createEmptyDemoStore();
+    const parsed = JSON.parse(raw) as DemoStoreState;
+    if (
+      parsed &&
+      typeof parsed.lastRegNo === 'number' &&
+      Array.isArray(parsed.records) &&
+      Array.isArray(parsed.updateLog)
+    ) {
+      return parsed;
+    }
+  } catch {
+    // Ignore corrupted storage
+  }
+  return createEmptyDemoStore();
+}
+
+export default function App() {
+  const [formData, setFormData] = useState<RegistrationFormData>(createEmptyFormData);
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [touched, setTouched] = useState<Partial<Record<FormFieldKey, boolean>>>({});
+  const [bannerError, setBannerError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [slipResult, setSlipResult] = useState<SubmissionResult | null>(null);
+  const [demoStore, setDemoStore] = useState<DemoStoreState>(loadInitialStore);
+
+  const didMountRef = useRef(false);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(demoStore));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [demoStore]);
+
+  const clearErrorKeys = (keys: FormFieldKey[]) => {
+    setErrors((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const key of keys) {
+        if (next[key]) {
+          delete next[key];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  };
+
+  const applyLiveError = (field: LiveValidatedFieldKey, value: string, isBlur: boolean) => {
+    const feedback = getLiveFieldFeedback(field, value, { isBlur });
+    setErrors((prev) => {
+      if (feedback?.tone === 'error') {
+        if (prev[field] === feedback.message) return prev;
+        return { ...prev, [field]: feedback.message };
+      }
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const handleFieldChange = (field: FormFieldKey, value: string) => {
+    const nextValue =
+      field === 'candidateName' || field === 'fatherName' ? toTitleCase(value) : value;
+    setFormData((prev) => ({ ...prev, [field]: nextValue }));
+    if (isLiveField(field)) {
+      applyLiveError(field, nextValue, Boolean(touched[field]));
+    } else {
+      clearErrorKeys([field]);
+    }
+    setBannerError('');
+  };
+
+  const handleFieldBlur = (field: FormFieldKey, value: string) => {
+    if (!isLiveField(field)) return;
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+    applyLiveError(field, value, true);
+  };
+
+  const handleStateChange = (state: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      state,
+      district: state === 'Haryana' ? prev.district : '',
+    }));
+    clearErrorKeys(state !== 'Haryana' ? ['state', 'district'] : ['state']);
+    setBannerError('');
+  };
+
+  const handleQualificationChange = (qual: QualificationKey) => {
+    setFormData((prev) => ({
+      ...prev,
+      qualification: qual,
+      streamTrade: '',
+      otherDetails: '',
+      institutionName: '',
+      otherInstitutionName: '',
+    }));
+    clearErrorKeys(['qualification', 'streamTrade', 'otherDetails', 'institutionName', 'otherInstitutionName']);
+    setBannerError('');
+  };
+
+  const handleInstitutionChange = (value: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      institutionName: value,
+      otherInstitutionName: value === 'Other' ? prev.otherInstitutionName : '',
+    }));
+    clearErrorKeys(value !== 'Other' ? ['institutionName', 'otherInstitutionName'] : ['institutionName']);
+    setBannerError('');
+  };
+
+  const handleStreamChange = (stream: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      streamTrade: stream,
+      otherDetails: stream === 'Other' ? prev.otherDetails : '',
+    }));
+    clearErrorKeys(stream !== 'Other' ? ['streamTrade', 'otherDetails'] : ['streamTrade']);
+    setBannerError('');
+  };
+
+  const handleExperienceStatusChange = (status: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      experienceStatus: status,
+      experienceYears: status === 'Experienced' ? prev.experienceYears : '',
+    }));
+    clearErrorKeys(status !== 'Experienced' ? ['experienceStatus', 'experienceYears'] : ['experienceStatus']);
+    setBannerError('');
+  };
+
+  const handleSubmit = (focusField: (field: FormFieldKey) => void) => {
+    const validationErrors = validateFormData(formData);
+    const firstInvalid = FIELD_ORDER.find((key) => validationErrors[key]);
+    if (firstInvalid) {
+      setErrors(validationErrors);
+      setTouched({
+        dob: true,
+        aadhaar: true,
+        mobile: true,
+        email: true,
+      });
+      focusField(firstInvalid);
+      return;
+    }
+
+    setErrors({});
+    setBannerError('');
+    setSubmitting(true);
+
+    window.setTimeout(() => {
+      const { nextStore, result } = processRegistrationInStore(demoStore, formData, {
+        allowUpdates: true,
+        saveBackupLog: true,
+      });
+
+      if (result.status === 'error') {
+        setBannerError(result.message);
+        setSubmitting(false);
+        return;
+      }
+
+      setDemoStore(nextStore);
+      setSlipResult(result);
+      setSubmitting(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 220);
+  };
+
+  const handleNewForm = () => {
+    setFormData(createEmptyFormData());
+    setErrors({});
+    setTouched({});
+    setBannerError('');
+    setSubmitting(false);
+    setSlipResult(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="min-h-screen bg-[#f3f6fb] px-3 py-4 pb-10 sm:px-4 sm:py-7">
+      <main className="mx-auto w-full max-w-[780px]">
+        <header className="print-header-card mb-5 rounded-xl bg-gradient-to-br from-[#0b4f8a] to-[#0d5da3] px-4 py-6 text-center text-white shadow-md sm:px-6 sm:py-7">
+          <p className="m-0 text-2xl font-bold leading-snug sm:text-[28px]">Government ITI Hansi</p>
+          <p className="mt-1.5 mb-1 text-xl font-semibold leading-snug sm:text-[22px]">Mega Job Fair</p>
+          <p className="m-0 text-base font-medium opacity-95">28 December 2026</p>
+        </header>
+
+        {slipResult ? (
+          <ConfirmationSlip result={slipResult} onNewForm={handleNewForm} />
+        ) : (
+          <RegistrationForm
+            formData={formData}
+            errors={errors}
+            touched={touched}
+            submitting={submitting}
+            bannerError={bannerError}
+            onFieldChange={handleFieldChange}
+            onFieldBlur={handleFieldBlur}
+            onStateChange={handleStateChange}
+            onQualificationChange={handleQualificationChange}
+            onInstitutionChange={handleInstitutionChange}
+            onStreamChange={handleStreamChange}
+            onExperienceStatusChange={handleExperienceStatusChange}
+            onWebsiteChange={(val) => setFormData((prev) => ({ ...prev, website: val }))}
+            onSubmit={handleSubmit}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
