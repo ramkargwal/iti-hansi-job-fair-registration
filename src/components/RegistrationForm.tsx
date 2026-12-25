@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import {
+  AADHAAR_REQUIRED,
   CATEGORY_OPTIONS,
   EXPERIENCE_STATUS_OPTIONS,
   EXPERIENCE_YEARS_OPTIONS,
@@ -84,7 +85,9 @@ export function RegistrationForm({
     const el = root.querySelector<HTMLElement>(selector);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      window.setTimeout(() => el.focus(), 160);
+      window.setTimeout(() => {
+        if (el.isConnected) el.focus();
+      }, 160);
     }
   };
 
@@ -157,6 +160,7 @@ export function RegistrationForm({
               autoComplete="name"
               placeholder="Enter your full name"
               value={formData.candidateName}
+              aria-invalid={Boolean(errors.candidateName)}
               onChange={(e) => onFieldChange('candidateName', e.target.value)}
               className={`${INPUT_CLASS_BASE} ${inputBorderClass('candidateName')}`}
             />
@@ -177,6 +181,7 @@ export function RegistrationForm({
               type="text"
               placeholder="Enter father's full name"
               value={formData.fatherName}
+              aria-invalid={Boolean(errors.fatherName)}
               onChange={(e) => onFieldChange('fatherName', e.target.value)}
               className={`${INPUT_CLASS_BASE} ${inputBorderClass('fatherName')}`}
             />
@@ -197,6 +202,7 @@ export function RegistrationForm({
               type="date"
               max={todayISO}
               value={formData.dob}
+              aria-invalid={Boolean(errors.dob)}
               onChange={(e) => onFieldChange('dob', e.target.value)}
               onBlur={(e) => onFieldBlur('dob', e.currentTarget.value)}
               className={`${INPUT_CLASS_BASE} ${inputBorderClass('dob')}`}
@@ -212,6 +218,7 @@ export function RegistrationForm({
               id="category"
               name="category"
               value={formData.category}
+              aria-invalid={Boolean(errors.category)}
               onChange={(e) => onFieldChange('category', e.target.value)}
               className={`${INPUT_CLASS_BASE} ${inputBorderClass('category')}`}
             >
@@ -269,7 +276,12 @@ export function RegistrationForm({
 
           <div className="flex flex-col gap-1.5 sm:col-span-2">
             <label htmlFor="aadhaar" className="text-[15px] font-semibold text-[#102438]">
-              Aadhaar Number <span className="text-[13px] font-normal text-[#4b6075]">(Optional)</span>
+              Aadhaar Number{' '}
+              {AADHAAR_REQUIRED ? (
+                <span className="text-[#b91c1c]">*</span>
+              ) : (
+                <span className="text-[13px] font-normal text-[#4b6075]">(Optional)</span>
+              )}
             </label>
             <input
               id="aadhaar"
@@ -280,6 +292,7 @@ export function RegistrationForm({
               autoComplete="off"
               placeholder="Enter 12 digits"
               value={formData.aadhaar}
+              aria-invalid={Boolean(errors.aadhaar)}
               onChange={(e) => onFieldChange('aadhaar', e.target.value.replace(/\D/g, '').slice(0, 12))}
               onBlur={(e) => onFieldBlur('aadhaar', e.currentTarget.value)}
               className={`${INPUT_CLASS_BASE} ${inputBorderClass('aadhaar')}`}
@@ -314,6 +327,7 @@ export function RegistrationForm({
               autoComplete="tel"
               placeholder="10-digit mobile number"
               value={formData.mobile}
+              aria-invalid={Boolean(errors.mobile)}
               onChange={(e) => onFieldChange('mobile', e.target.value.replace(/\D/g, '').slice(0, 10))}
               onBlur={(e) => onFieldBlur('mobile', e.currentTarget.value)}
               className={`${INPUT_CLASS_BASE} ${inputBorderClass('mobile')}`}
@@ -332,6 +346,7 @@ export function RegistrationForm({
               autoComplete="email"
               placeholder="Enter your email ID"
               value={formData.email}
+              aria-invalid={Boolean(errors.email)}
               onChange={(e) => onFieldChange('email', e.target.value)}
               onBlur={(e) => onFieldBlur('email', e.currentTarget.value)}
               className={`${INPUT_CLASS_BASE} ${inputBorderClass('email')}`}
@@ -347,6 +362,7 @@ export function RegistrationForm({
               id="state"
               name="state"
               value={formData.state}
+              aria-invalid={Boolean(errors.state)}
               onChange={(e) => onStateChange(e.target.value)}
               className={`${INPUT_CLASS_BASE} ${inputBorderClass('state')}`}
             >
@@ -373,6 +389,7 @@ export function RegistrationForm({
                 id="district"
                 name="district"
                 value={formData.district}
+                aria-invalid={Boolean(errors.district)}
                 onChange={(e) => onFieldChange('district', e.target.value)}
                 className={`${INPUT_CLASS_BASE} ${inputBorderClass('district')}`}
               >
@@ -401,6 +418,7 @@ export function RegistrationForm({
               rows={3}
               placeholder="House number, street, village or city address"
               value={formData.address}
+              aria-invalid={Boolean(errors.address)}
               onChange={(e) => onFieldChange('address', e.target.value)}
               className={`${INPUT_CLASS_BASE} min-h-[92px] resize-y ${inputBorderClass('address')}`}
             />
@@ -472,6 +490,7 @@ export function RegistrationForm({
                 id="streamTrade"
                 name="streamTrade"
                 value={formData.streamTrade}
+                aria-invalid={Boolean(errors.streamTrade)}
                 onChange={(e) => onStreamChange(e.target.value)}
                 className={`${INPUT_CLASS_BASE} ${inputBorderClass('streamTrade')}`}
               >
@@ -501,6 +520,7 @@ export function RegistrationForm({
                 type="text"
                 placeholder="Enter details here"
                 value={formData.otherDetails}
+                aria-invalid={Boolean(errors.otherDetails)}
                 onChange={(e) => onFieldChange('otherDetails', e.target.value)}
                 className={`${INPUT_CLASS_BASE} ${inputBorderClass('otherDetails')}`}
               />
@@ -512,7 +532,7 @@ export function RegistrationForm({
             </div>
           )}
 
-          {selectedQual && selectedQual === 'ITI' && (
+          {selectedQual === 'ITI' && (
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <label htmlFor="institutionName" className="text-[15px] font-semibold text-[#102438]">
                 {institutionLabel} <span className="text-[#b91c1c]">*</span>
@@ -521,6 +541,7 @@ export function RegistrationForm({
                 id="institutionName"
                 name="institutionName"
                 value={formData.institutionName}
+                aria-invalid={Boolean(errors.institutionName)}
                 onChange={(e) => onInstitutionChange(e.target.value)}
                 className={`${INPUT_CLASS_BASE} ${inputBorderClass('institutionName')}`}
               >
@@ -550,6 +571,7 @@ export function RegistrationForm({
                 type="text"
                 placeholder="Enter your ITI name"
                 value={formData.otherInstitutionName}
+                aria-invalid={Boolean(errors.otherInstitutionName)}
                 onChange={(e) => onFieldChange('otherInstitutionName', e.target.value)}
                 className={`${INPUT_CLASS_BASE} ${inputBorderClass('otherInstitutionName')}`}
               />
@@ -572,6 +594,7 @@ export function RegistrationForm({
                 type="text"
                 placeholder={institutionPlaceholder}
                 value={formData.institutionName}
+                aria-invalid={Boolean(errors.institutionName)}
                 onChange={(e) => onFieldChange('institutionName', e.target.value)}
                 className={`${INPUT_CLASS_BASE} ${inputBorderClass('institutionName')}`}
               />
@@ -591,6 +614,7 @@ export function RegistrationForm({
               id="passoutYear"
               name="passoutYear"
               value={formData.passoutYear}
+              aria-invalid={Boolean(errors.passoutYear)}
               onChange={(e) => onFieldChange('passoutYear', e.target.value)}
               className={`${INPUT_CLASS_BASE} ${inputBorderClass('passoutYear')}`}
             >
@@ -669,6 +693,7 @@ export function RegistrationForm({
                 id="experienceYears"
                 name="experienceYears"
                 value={formData.experienceYears}
+                aria-invalid={Boolean(errors.experienceYears)}
                 onChange={(e) => onFieldChange('experienceYears', e.target.value)}
                 className={`${INPUT_CLASS_BASE} ${inputBorderClass('experienceYears')}`}
               >

@@ -68,6 +68,10 @@ async function sendToAppsScriptWithRetry(
 
     try {
       const res = await fetch(url, { method: 'POST', body: params });
+      if (!res.ok) {
+        if (attempt < 2) continue;
+        throw new Error(`Server returned HTTP ${res.status}`);
+      }
       const data = (await res.json()) as AppsScriptApiResponse;
       if (data && data.busy === true && attempt < 2) {
         continue;

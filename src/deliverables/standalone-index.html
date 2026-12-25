@@ -242,8 +242,8 @@
             <p class="error-msg" id="err-gender" role="alert"></p>
           </div>
           <div class="field full">
-            <!-- To make Aadhaar mandatory: set AADHAAR_REQUIRED = true below and replace (Optional) with * -->
-            <label for="aadhaar">Aadhaar Number <span class="opt">(Optional)</span></label>
+            <!-- Controlled by EVENT_CONFIG.aadhaarRequired in the script below -->
+            <label for="aadhaar">Aadhaar Number <span id="aadhaarReqMarker" class="opt">(Optional)</span></label>
             <input type="text" id="aadhaar" name="aadhaar" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Enter 12 digits">
             <p class="error-msg" id="err-aadhaar" role="alert"></p>
           </div>
@@ -403,6 +403,11 @@
         eventEl.classList.toggle("is-long", EVENT_CONFIG.eventName.trim().length > 26);
       }
       if (dateEl) dateEl.textContent = EVENT_CONFIG.eventDate;
+      const aadhaarMarker = document.getElementById("aadhaarReqMarker");
+      if (aadhaarMarker) {
+        aadhaarMarker.className = EVENT_CONFIG.aadhaarRequired ? "req" : "opt";
+        aadhaarMarker.textContent = EVENT_CONFIG.aadhaarRequired ? "*" : "(Optional)";
+      }
       document.title = EVENT_CONFIG.instituteName + " - " + EVENT_CONFIG.eventName;
     })();
 
@@ -553,6 +558,11 @@
     const dobInput = document.getElementById("dob");
     const mobileInput = document.getElementById("mobile");
     const aadhaarInput = document.getElementById("aadhaar");
+    const emailInput = document.getElementById("email");
+    const genderGroup = document.getElementById("genderGroup");
+    const qualificationGroup = document.getElementById("qualificationGroup");
+    const experienceGroup = document.getElementById("experienceGroup");
+    const websiteInput = document.getElementById("website");
     const confirmationSlip = document.getElementById("confirmationSlip");
     const slipBanner = document.getElementById("slipBanner");
     const slipRegId = document.getElementById("slipRegId");
@@ -594,12 +604,19 @@
     }
     const touchedFields = { dob: false, aadhaar: false, mobile: false, email: false };
     function setFieldError(key, msg) {
+      const hasErr = Boolean(msg);
       const errEl = document.getElementById("err-" + key);
-      if (errEl) { errEl.textContent = msg || ""; errEl.classList.toggle("visible", Boolean(msg)); }
-      if (key === "gender") document.getElementById("genderGroup").classList.toggle("invalid-group", Boolean(msg));
-      else if (key === "qualification") document.getElementById("qualificationGroup").classList.toggle("invalid-group", Boolean(msg));
-      else if (key === "experienceStatus") document.getElementById("experienceGroup").classList.toggle("invalid-group", Boolean(msg));
-      else { const el = document.getElementById(key); if (el) el.classList.toggle("invalid", Boolean(msg)); }
+      if (errEl) { errEl.textContent = msg || ""; errEl.classList.toggle("visible", hasErr); }
+      if (key === "gender") genderGroup.classList.toggle("invalid-group", hasErr);
+      else if (key === "qualification") qualificationGroup.classList.toggle("invalid-group", hasErr);
+      else if (key === "experienceStatus") experienceGroup.classList.toggle("invalid-group", hasErr);
+      else {
+        const el = document.getElementById(key);
+        if (el) {
+          el.classList.toggle("invalid", hasErr);
+          el.setAttribute("aria-invalid", hasErr ? "true" : "false");
+        }
+      }
     }
     function clearAllErrors() {
       setBannerError("");
@@ -711,7 +728,6 @@
     dobInput.addEventListener("input", function(){ applyLiveValidation("dob", false); });
     dobInput.addEventListener("change", function(){ applyLiveValidation("dob", true); });
     dobInput.addEventListener("blur", function(){ applyLiveValidation("dob", true); });
-    const emailInput = document.getElementById("email");
     emailInput.addEventListener("input", function(){ applyLiveValidation("email", false); });
     emailInput.addEventListener("blur", function(){ applyLiveValidation("email", true); });
     ["candidateName","fatherName"].forEach(function(id){
@@ -764,12 +780,6 @@
       if (el) { el.addEventListener("input", function(){ setFieldError(id,""); }); el.addEventListener("change", function(){ setFieldError(id,""); }); }
     });
 
-    function formatDisplayDateTime(iso) {
-      const d = iso ? new Date(iso) : new Date();
-      if (isNaN(d.getTime())) return String(iso || "");
-      return new Intl.DateTimeFormat("en-IN", { day:"2-digit", month:"long", year:"numeric", hour:"2-digit", minute:"2-digit", hour12:true }).format(d);
-    }
-
     function validateForm() {
       clearAllErrors();
       const order = [];
@@ -795,7 +805,7 @@
         passoutYear: passoutYearSelect.value,
         experienceStatus: getSelectedRadioValue("experienceStatus"),
         experienceYears: getSelectedRadioValue("experienceStatus") === "Experienced" ? experienceYearsSelect.value : "",
-        website: document.getElementById("website").value
+        website: websiteInput.value
       };
       if (d.candidateName.length < 2) fail("candidateName", "Please enter a valid name with at least 2 characters.");
       if (d.fatherName.length < 2) fail("fatherName", "Please enter a valid father's name (at least 2 characters).");
@@ -858,16 +868,21 @@
         else { submitBtn.textContent = "Server is busy, retrying... (" + attempt + "/2)"; await wait(2500); }
         try {
           const res = await fetch(SCRIPT_URL, { method: "POST", body: params });
+          if (!res.ok) {
+            if (attempt < 2) continue;
+            throw new Error("Server returned HTTP " + res.status);
+          }
           const data = await res.json();
           if (data && data.busy === true && attempt < 2) continue;
           return data;
         } catch (err) { if (attempt < 2) continue; throw err; }
       }
+      throw new Error("Unable to reach server");
     }
 
     form.addEventListener("submit", async function(e) {
       e.preventDefault();
-      if (!SCRIPT_URL || SCRIPT_URL.indexOf("PASTE_YOUR_") !== -1 || !/^https:\/\/script\.google\.com\//.test(SCRIPT_URL.trim())) {
+      if (!SCRIPT_URL || SCRIPT_URL.indexOf("PASTE_YOUR_") !== -1 || !/^https:\/\/script\.google\.com\/macros\/s\/[^/\s]+\/exec$/.test(SCRIPT_URL.trim())) {
         setBannerError("Warning: This form is not connected to the server yet. Please ask the administrator to configure SCRIPT_URL.");
         window.scrollTo({ top: 0, behavior: "smooth" }); return;
       }
