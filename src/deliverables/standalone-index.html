@@ -68,11 +68,13 @@
       margin: 8px 0 0;
       font-size: 34px;
       font-weight: 800;
-      line-height: 1.12;
+      line-height: 1.14;
       letter-spacing: -.025em;
+      text-wrap: balance;
       color: #ffffff;
       text-shadow: 0 2px 10px rgba(0,0,0,.18);
     }
+    .header-line-2.is-long { font-size: 26px; }
     .header-date-row {
       margin-top: 16px;
       display: flex;
@@ -165,6 +167,7 @@
       .header-inner { padding: 36px 32px; }
       .header-line-1 { font-size: 14.5px; }
       .header-line-2 { margin-top: 10px; font-size: 46px; }
+      .header-line-2.is-long { font-size: 36px; }
       .header-date-row { margin-top: 20px; gap: 16px; }
       .header-rule { width: 48px; }
       .header-line-3 { font-size: 17.5px; }
@@ -187,11 +190,11 @@
     <header class="header-card">
       <div class="header-accent" aria-hidden="true"></div>
       <div class="header-inner">
-        <p class="header-line-1">Government ITI Hansi</p>
-        <h1 class="header-line-2">Mega Job Fair</h1>
+        <p class="header-line-1" id="headerInstitute">Government ITI Hansi</p>
+        <h1 class="header-line-2" id="headerEvent">Mega Job Fair</h1>
         <div class="header-date-row">
           <span class="header-rule" aria-hidden="true"></span>
-          <p class="header-line-3">28 December 2026</p>
+          <p class="header-line-3" id="headerDate">28 December 2026</p>
           <span class="header-rule" aria-hidden="true"></span>
         </div>
       </div>
@@ -376,8 +379,32 @@
   </main>
 
   <script>
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwVepcF9W7LYt0ix7MJKw8mcbTUxJrXXnlGif4mLR-g40UNPPu9epsfRD1aDJsShILX/exec";
-    const AADHAAR_REQUIRED = false; // Change to true to make Aadhaar mandatory
+    // =====================================================================
+    // EVENT CONFIGURATION — Edit ONLY these lines for a new event!
+    // =====================================================================
+    const EVENT_CONFIG = {
+      instituteName: "Government ITI Hansi",
+      eventName: "Mega Job Fair",
+      eventDate: "28 December 2026",
+      scriptUrl: "https://script.google.com/macros/s/AKfycbwVepcF9W7LYt0ix7MJKw8mcbTUxJrXXnlGif4mLR-g40UNPPu9epsfRD1aDJsShILX/exec",
+      aadhaarRequired: false
+    };
+
+    const SCRIPT_URL = EVENT_CONFIG.scriptUrl;
+    const AADHAAR_REQUIRED = EVENT_CONFIG.aadhaarRequired;
+
+    (function applyEventConfig() {
+      const instEl = document.getElementById("headerInstitute");
+      const eventEl = document.getElementById("headerEvent");
+      const dateEl = document.getElementById("headerDate");
+      if (instEl) instEl.textContent = EVENT_CONFIG.instituteName;
+      if (eventEl) {
+        eventEl.textContent = EVENT_CONFIG.eventName;
+        eventEl.classList.toggle("is-long", EVENT_CONFIG.eventName.trim().length > 26);
+      }
+      if (dateEl) dateEl.textContent = EVENT_CONFIG.eventDate;
+      document.title = EVENT_CONFIG.instituteName + " - " + EVENT_CONFIG.eventName;
+    })();
 
     const ALLOWED_STATES = ["Haryana", "Rajasthan", "Punjab", "Uttar Pradesh", "Himachal Pradesh", "Uttarakhand", "Other"];
     const EXPERIENCE_YEARS_OPTIONS = [

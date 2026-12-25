@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { EVENT_CONFIG, formatEventDocumentTitle, isLongEventTitle } from '../eventConfig';
 import {
   DEFAULT_SCRIPT_URL,
   EXPERIENCE_STATUS_OPTIONS,
@@ -461,13 +462,17 @@ test('Deliverable standalone-index.html and Code.gs parse cleanly with zero dupl
   assert.ok(!html.includes('TKT-'));
   assert.ok(!html.includes('id="percentage"'));
   assert.ok(!html.includes('name="gender" value="Other"'));
-  const scriptUrlMatch = html.match(/const SCRIPT_URL = "([^"]+)";/);
-  assert.ok(scriptUrlMatch, 'standalone-index.html must declare SCRIPT_URL');
+  const scriptUrlMatch = html.match(/scriptUrl:\s*"([^"]+)"/);
+  assert.ok(scriptUrlMatch, 'standalone-index.html must declare EVENT_CONFIG.scriptUrl');
   const scriptUrlValue = scriptUrlMatch[1];
   assert.ok(
     scriptUrlValue === 'PASTE_YOUR_GOOGLE_APPS_SCRIPT_EXEC_URL_HERE' || isValidScriptUrl(scriptUrlValue),
-    'SCRIPT_URL must be the placeholder or a valid Google Apps Script /exec URL',
+    'EVENT_CONFIG.scriptUrl must be the placeholder or a valid Google Apps Script /exec URL',
   );
+  assert.ok(html.includes('const EVENT_CONFIG = {'));
+  assert.ok(html.includes('id="headerInstitute"'));
+  assert.ok(html.includes('id="headerEvent"'));
+  assert.ok(html.includes('id="headerDate"'));
 
   const gs = fs.readFileSync('src/deliverables/Code.gs', 'utf8');
   assert.ok(!DEVANAGARI_RE.test(gs), 'Code.gs must be 100% English');
@@ -476,7 +481,10 @@ test('Deliverable standalone-index.html and Code.gs parse cleanly with zero dupl
   assert.ok(!gs.includes('status: "duplicate"'));
   assert.ok(!gs.includes('ALLOW_UPDATES'));
   assert.doesNotThrow(() => new vm.Script(gs, { filename: 'Code.gs' }));
+  assert.ok(gs.includes('const EVENT_NAME = "Mega Job Fair";'));
   assert.ok(gs.includes('const REG_PREFIX = "R";'));
+  assert.ok(gs.includes('if (lastRow <= 1)'));
+  assert.ok(gs.includes('function resetRegistrationCounter()'));
   assert.ok(!gs.includes('Sheet_Row'));
   assert.ok(!gs.includes('"Percentage"'));
   assert.ok(gs.includes('const ALLOWED_GENDER = ["Male", "Female"];'));
@@ -585,5 +593,23 @@ test('Apps Script URL validator, payload builder, and response mapper match Code
   assert.equal(errorResult.status, 'error');
   assert.equal(errorResult.busy, true);
   assert.equal(errorResult.message, 'Server is busy');
+});
+
+test('EVENT_CONFIG supports switching events cleanly with title sizing and document title helpers', () => {
+  assert.equal(EVENT_CONFIG.instituteName, 'Government ITI Hansi');
+  assert.equal(isValidScriptUrl(EVENT_CONFIG.scriptUrl), true);
+  assert.equal(isLongEventTitle('Mega Job Fair'), false);
+  assert.equal(isLongEventTitle('Pradhan Mantri National Apprenticeship Mela'), true);
+  assert.equal(
+    formatEventDocumentTitle({
+      instituteName: 'Government ITI Hansi',
+      eventName: 'Pradhan Mantri National Apprenticeship Mela',
+    }),
+    'Government ITI Hansi — Pradhan Mantri National Apprenticeship Mela',
+  );
+  assert.equal(
+    formatEventDocumentTitle({ instituteName: '', eventName: 'Job Fair' }),
+    'Job Fair',
+  );
 });
 

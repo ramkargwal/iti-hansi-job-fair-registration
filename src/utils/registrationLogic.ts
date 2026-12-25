@@ -1,3 +1,5 @@
+import { EVENT_CONFIG } from '../eventConfig';
+
 export interface OptionItem {
   label: string;
   value: string;
@@ -5,10 +7,10 @@ export interface OptionItem {
 
 export type QualificationKey = '10th' | '12th' | 'ITI' | 'Diploma' | 'Graduation';
 
-export const REG_PREFIX = 'R';
+export const REG_PREFIX = EVENT_CONFIG.regPrefix;
 
-// Set to true to make Aadhaar mandatory
-export const AADHAAR_REQUIRED = false;
+// Controlled from src/eventConfig.ts (aadhaarRequired)
+export const AADHAAR_REQUIRED = EVENT_CONFIG.aadhaarRequired;
 
 export const SHEET_HEADERS = [
   'Serial_No',
@@ -789,8 +791,7 @@ export function processRegistrationInStore(
   };
 }
 
-export const DEFAULT_SCRIPT_URL =
-  'https://script.google.com/macros/s/AKfycbwVepcF9W7LYt0ix7MJKw8mcbTUxJrXXnlGif4mLR-g40UNPPu9epsfRD1aDJsShILX/exec';
+export const DEFAULT_SCRIPT_URL = EVENT_CONFIG.scriptUrl;
 
 export interface AppsScriptApiResponse {
   status?: 'success' | 'updated' | 'locked' | 'error';

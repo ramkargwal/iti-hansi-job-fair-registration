@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ConfirmationSlip } from './components/ConfirmationSlip';
 import { RegistrationForm } from './components/RegistrationForm';
+import { EVENT_CONFIG, formatEventDocumentTitle, isLongEventTitle } from './eventConfig';
 import {
   AppsScriptApiResponse,
-  DEFAULT_SCRIPT_URL,
   FormErrors,
   FormFieldKey,
   LiveValidatedFieldKey,
@@ -21,7 +21,7 @@ import {
 
 const LIVE_FIELDS: LiveValidatedFieldKey[] = ['dob', 'aadhaar', 'mobile', 'email'];
 
-const SCRIPT_URL = String(import.meta.env.VITE_SCRIPT_URL || DEFAULT_SCRIPT_URL).trim();
+const SCRIPT_URL = String(import.meta.env.VITE_SCRIPT_URL || EVENT_CONFIG.scriptUrl).trim();
 
 function isLiveField(field: FormFieldKey): field is LiveValidatedFieldKey {
   return LIVE_FIELDS.includes(field as LiveValidatedFieldKey);
@@ -91,6 +91,19 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [submitLabel, setSubmitLabel] = useState('Submitting...');
   const [slipResult, setSlipResult] = useState<SubmissionResult | null>(null);
+  const longTitle = isLongEventTitle(EVENT_CONFIG.eventName);
+
+  useEffect(() => {
+    const title = formatEventDocumentTitle(EVENT_CONFIG);
+    document.title = title;
+    const desc = `${title} (${EVENT_CONFIG.eventDate}) online registration form.`;
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) metaDesc.setAttribute('content', desc);
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    if (ogTitle) ogTitle.setAttribute('content', title);
+    const ogDesc = document.querySelector('meta[property="og:description"]');
+    if (ogDesc) ogDesc.setAttribute('content', `${EVENT_CONFIG.eventDate} ${EVENT_CONFIG.eventName} online registration.`);
+  }, []);
 
   const clearErrorKeys = (keys: FormFieldKey[]) => {
     setErrors((prev) => {
@@ -274,15 +287,19 @@ export default function App() {
           <div className="h-[3px] w-full bg-gradient-to-r from-[#b88935] via-[#e6c373] to-[#b88935]" aria-hidden="true" />
           <div className="px-5 py-7 sm:px-8 sm:py-9">
             <p className="header-inst font-display m-0 text-[12.5px] font-semibold uppercase tracking-[0.18em] text-[#dce8f5] sm:text-[14.5px]">
-              Government ITI Hansi
+              {EVENT_CONFIG.instituteName}
             </p>
-            <h1 className="header-title font-display mt-2 mb-0 text-[34px] font-extrabold leading-[1.12] tracking-[-0.025em] text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)] sm:mt-2.5 sm:text-[46px]">
-              Mega Job Fair
+            <h1
+              className={`header-title font-display mt-2 mb-0 font-extrabold leading-[1.14] tracking-[-0.025em] text-balance text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)] sm:mt-2.5 ${
+                longTitle ? 'text-[26px] sm:text-[36px]' : 'text-[34px] sm:text-[46px]'
+              }`}
+            >
+              {EVENT_CONFIG.eventName}
             </h1>
             <div className="mt-4 flex items-center justify-center gap-3 sm:mt-5 sm:gap-4">
               <span className="h-px w-8 bg-[#d4a64a]/60 sm:w-12" aria-hidden="true" />
               <p className="header-date font-display m-0 text-[15px] font-semibold tracking-[0.08em] text-[#f6dfa4] tabular-nums sm:text-[17.5px]">
-                28 December 2026
+                {EVENT_CONFIG.eventDate}
               </p>
               <span className="h-px w-8 bg-[#d4a64a]/60 sm:w-12" aria-hidden="true" />
             </div>

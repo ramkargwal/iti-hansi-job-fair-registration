@@ -44,6 +44,7 @@ A mobile-first online candidate registration portal built for the **Government I
 ├── index.html                         # HTML entry point
 ├── vite.config.ts                     # Vite config (base: './')
 ├── src/
+│   ├── eventConfig.ts                 # Single place to edit event name, date & Sheet URL
 │   ├── App.tsx                        # Main state & Google Apps Script submission flow
 │   ├── index.css                      # Tailwind & print styles
 │   ├── components/
@@ -56,6 +57,13 @@ A mobile-first online candidate registration portal built for the **Government I
 │       ├── Code.gs                    # Google Apps Script backend
 │       └── standalone-index.html      # Standalone Apps Script frontend
 ```
+
+## Switching to a New Event (e.g., Apprenticeship Mela)
+
+1. **Create a new Google Sheet**: Open **Extensions → Apps Script**, paste `src/deliverables/Code.gs`, update `EVENT_NAME` and `EVENT_DATE` at the top, run `setupSheet()`, and deploy as a Web App (`Execute as: Me`, `Who has access: Anyone`). Copy the new `/exec` URL. Registration IDs automatically start fresh from `R0001` on every empty/new sheet (or call `resetRegistrationCounter()` if you reuse a cleared sheet).
+2. **Update `src/eventConfig.ts`** (for React / GitHub Pages): edit `instituteName`, `eventName`, `eventDate`, and `scriptUrl`. Long event titles like *Pradhan Mantri National Apprenticeship Mela* scale automatically in the header.
+3. **Update `src/deliverables/standalone-index.html`** (if hosting the standalone file): edit the matching `EVENT_CONFIG` block at the top of `<script>`.
+4. Push to `main` to publish automatically on GitHub Pages.
 
 ## Local Development
 

@@ -1,6 +1,8 @@
-// Government ITI Hansi - Mega Job Fair (28 December 2026)
-// Google Apps Script Backend (Code.gs)
-
+// =====================================================================
+// EVENT CONFIGURATION — Update these lines for a new event
+// =====================================================================
+const EVENT_NAME = "Mega Job Fair";
+const EVENT_DATE = "28 December 2026";
 const SHEET_NAME = "Sheet1";
 const REG_PREFIX = "R";
 
@@ -119,9 +121,15 @@ function setupSheet() {
   sheet.getRange(1, 10, maxRows, 1).setNumberFormat("@"); // J: Mobile_No
 }
 
+// Optional: Run this manually ONLY if you want to restart IDs from R0001
+// on the same Apps Script project after clearing old data rows.
+function resetRegistrationCounter() {
+  PropertiesService.getScriptProperties().setProperty("LAST_REG_NO", "0");
+}
+
 function doGet() {
   return ContentService
-    .createTextOutput("Mega Job Fair Registration API is active.")
+    .createTextOutput(EVENT_NAME + " (" + EVENT_DATE + ") Registration API is active.")
     .setMimeType(ContentService.MimeType.TEXT);
 }
 
@@ -208,15 +216,23 @@ function formatRegId(num) {
 
 function getNextRegNumber(sheet, lastRow) {
   const props = PropertiesService.getScriptProperties();
+
+  // If the sheet has no candidate rows yet (fresh or cleared sheet),
+  // automatically restart numbering from R0001.
+  if (lastRow <= 1) {
+    props.setProperty("LAST_REG_NO", "1");
+    return 1;
+  }
+
   let lastNum = parseInt(props.getProperty("LAST_REG_NO") || "0", 10);
   if (isNaN(lastNum) || lastNum < 0) lastNum = 0;
 
-  // Only read the last row ID if counter is not yet initialized in PropertiesService
+  // Only read existing IDs if counter is not yet initialized in PropertiesService
   if (lastNum === 0 && lastRow > 1) {
     const idValues = sheet.getRange(2, 2, lastRow - 1, 1).getValues();
     for (let i = 0; i < idValues.length; i++) {
       const rawId = String(idValues[i][0] || "").trim();
-      const match = rawId.match(/^(?:REG-|R)(\d+)$/);
+      const match = rawId.match(/^(?:[A-Z]+-?)(\d+)$/);
       if (match) {
         const numericPart = parseInt(match[1], 10);
         if (!isNaN(numericPart) && numericPart > lastNum) lastNum = numericPart;
