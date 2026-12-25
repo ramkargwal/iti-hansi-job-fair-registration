@@ -27,6 +27,7 @@ interface RegistrationFormProps {
   errors: FormErrors;
   touched: Partial<Record<FormFieldKey, boolean>>;
   submitting: boolean;
+  submitLabel?: string;
   bannerError: string;
   onFieldChange: (field: FormFieldKey, value: string) => void;
   onFieldBlur: (field: FormFieldKey, value: string) => void;
@@ -47,6 +48,7 @@ export function RegistrationForm({
   errors,
   touched,
   submitting,
+  submitLabel,
   bannerError,
   onFieldChange,
   onFieldBlur,
@@ -706,7 +708,7 @@ export function RegistrationForm({
           disabled={submitting}
           className="min-h-[48px] w-full cursor-pointer rounded-xl bg-[#0b4f8a] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#083b68] disabled:cursor-not-allowed disabled:opacity-75"
         >
-          {submitting ? 'Submitting...' : 'Submit'}
+          {submitting ? submitLabel || 'Submitting...' : 'Submit'}
         </button>
       </div>
     </form>

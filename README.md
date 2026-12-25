@@ -29,10 +29,10 @@ A mobile-first online candidate registration portal built for the **Government I
 - **A4 Print-Ready Slip**: Dedicated confirmation slip displaying Registration ID, Serial Number, candidate summary, timestamp, and `Print / Save` / `Fill New Form` actions with `@media print` styling.
 
 ### Persistence & Google Apps Script Deliverables
-- **Standalone Web App (Browser Demo)**: Persists registrations and update history in `localStorage` under `hansi_iti_jobfair_demo_store_v1`, ideal for static previews and GitHub Pages.
+- **Live Google Sheets Integration**: Both the React/Vite app (`src/App.tsx`, configurable via `VITE_SCRIPT_URL`) and `src/deliverables/standalone-index.html` submit directly to the deployed Google Apps Script `/exec` endpoint with retry handling for busy responses.
 - **Production Backend (`src/deliverables/`)**:
-  - `src/deliverables/Code.gs`: Google Apps Script backend managing a 23-column `Sheet1` schema and 24-column `Update_Log` backup sheet, server-side validation, and `PropertiesService` counter tracking.
-  - `src/deliverables/standalone-index.html`: Self-contained HTML/CSS/JS frontend ready to deploy directly inside Google Apps Script Web App.
+  - `src/deliverables/Code.gs`: Google Apps Script backend managing a 23-column `Sheet1` schema and 24-column `Update_Log` backup sheet, server-side validation, `LockService` concurrency protection, and `PropertiesService` counter tracking.
+  - `src/deliverables/standalone-index.html`: Self-contained HTML/CSS/JS frontend with the `/exec` URL configured.
 
 ## Tech Stack
 - **React 19** + **TypeScript**
@@ -46,7 +46,7 @@ A mobile-first online candidate registration portal built for the **Government I
 ├── index.html                         # HTML entry point
 ├── vite.config.ts                     # Vite config (base: './')
 ├── src/
-│   ├── App.tsx                        # Main state & localStorage store orchestration
+│   ├── App.tsx                        # Main state & Google Apps Script submission flow
 │   ├── index.css                      # Tailwind & print styles
 │   ├── components/
 │   │   ├── RegistrationForm.tsx       # Responsive multi-section form

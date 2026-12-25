@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {
+  DEFAULT_SCRIPT_URL,
   EXPERIENCE_STATUS_OPTIONS,
   EXPERIENCE_YEARS_OPTIONS,
   GENDER_OPTIONS,
@@ -16,6 +17,7 @@ import {
   VERHOEFF_D,
   VERHOEFF_INV,
   VERHOEFF_P,
+  buildSubmissionPayload,
   calculateAgeYears,
   createEmptyDemoStore,
   createEmptyFormData,
@@ -24,6 +26,8 @@ import {
   getQualificationLabel,
   getStreamLabel,
   isValidISODate,
+  isValidScriptUrl,
+  mapApiResponseToSubmissionResult,
   normalizeMobile,
   processRegistrationInStore,
   sanitizeForSheet,
@@ -455,7 +459,13 @@ test('Deliverable standalone-index.html and Code.gs parse cleanly with zero Deva
   assert.ok(!html.includes('TKT-'));
   assert.ok(!html.includes('id="percentage"'));
   assert.ok(!html.includes('name="gender" value="Other"'));
-  assert.ok(html.includes('const SCRIPT_URL = "PASTE_YOUR_GOOGLE_APPS_SCRIPT_EXEC_URL_HERE";'));
+  const scriptUrlMatch = html.match(/const SCRIPT_URL = "([^"]+)";/);
+  assert.ok(scriptUrlMatch, 'standalone-index.html must declare SCRIPT_URL');
+  const scriptUrlValue = scriptUrlMatch[1];
+  assert.ok(
+    scriptUrlValue === 'PASTE_YOUR_GOOGLE_APPS_SCRIPT_EXEC_URL_HERE' || isValidScriptUrl(scriptUrlValue),
+    'SCRIPT_URL must be the placeholder or a valid Google Apps Script /exec URL',
+  );
 
   const gs = fs.readFileSync('src/deliverables/Code.gs', 'utf8');
   assert.ok(!DEVANAGARI_RE.test(gs), 'Code.gs must be 100% English');
@@ -491,3 +501,81 @@ test('Deliverable standalone-index.html and Code.gs parse cleanly with zero Deva
   assert.ok(gs.includes('"Experience_Years"'));
   assert.ok(gs.includes('More than 10 Years'));
 });
+
+test('Apps Script URL validator, payload builder, and response mapper match Code.gs contract', () => {
+  assert.equal(isValidScriptUrl(DEFAULT_SCRIPT_URL), true);
+  assert.equal(isValidScriptUrl('PASTE_YOUR_GOOGLE_APPS_SCRIPT_EXEC_URL_HERE'), false);
+  assert.equal(isValidScriptUrl('https://example.com/exec'), false);
+
+  const form = {
+    ...createEmptyFormData(),
+    candidateName: 'ravi kumar',
+    fatherName: 'suresh kumar',
+    dob: '2002-05-10',
+    gender: 'Male',
+    category: 'OBC',
+    mobile: '+91 9876543210',
+    email: 'ravi@example.com',
+    address: 'Main Bazaar, Hansi',
+    state: 'Haryana',
+    district: 'Hansi',
+    qualification: 'ITI',
+    streamTrade: 'Other',
+    otherDetails: 'CNC Operator',
+    institutionName: 'Other',
+    otherInstitutionName: 'Model ITI Hansi',
+    passoutYear: '2024',
+    experienceStatus: 'Experienced',
+    experienceYears: '2 Years',
+  };
+
+  const payload = buildSubmissionPayload(form);
+  assert.equal(payload.candidateName, 'Ravi Kumar');
+  assert.equal(payload.fatherName, 'Suresh Kumar');
+  assert.equal(payload.mobile, '9876543210');
+  assert.equal(payload.district, 'Hansi');
+  assert.equal(payload.institutionName, 'Other');
+  assert.equal(payload.otherInstitutionName, 'Model ITI Hansi');
+  assert.equal(payload.otherDetails, 'CNC Operator');
+  assert.equal(payload.experienceYears, '2 Years');
+
+  const outsidePayload = buildSubmissionPayload({
+    ...form,
+    state: 'Rajasthan',
+    district: 'Hansi',
+    experienceStatus: 'Fresher',
+  });
+  assert.equal(outsidePayload.district, '');
+  assert.equal(outsidePayload.experienceYears, '');
+
+  const successResult = mapApiResponseToSubmissionResult(
+    {
+      status: 'success',
+      registrationId: 'REG-0001',
+      serialNo: 1,
+      submittedAt: '2026-12-25T08:00:00.000Z',
+    },
+    payload,
+  );
+  assert.equal(successResult.status, 'success');
+  assert.equal(successResult.registrationId, 'REG-0001');
+  assert.equal(successResult.serialNo, 1);
+  assert.equal(successResult.summary?.experienceLabel, 'Experienced (2 Years)');
+
+  const lockedResult = mapApiResponseToSubmissionResult(
+    { status: 'locked', registrationId: 'REG-0001', serialNo: '1' },
+    payload,
+  );
+  assert.equal(lockedResult.status, 'locked');
+  assert.equal(lockedResult.serialNo, 1);
+  assert.equal(lockedResult.summary, undefined);
+
+  const errorResult = mapApiResponseToSubmissionResult(
+    { status: 'error', busy: true, message: 'Server is busy' },
+    payload,
+  );
+  assert.equal(errorResult.status, 'error');
+  assert.equal(errorResult.busy, true);
+  assert.equal(errorResult.message, 'Server is busy');
+});
+

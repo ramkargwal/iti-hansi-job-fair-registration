@@ -842,3 +842,109 @@ export function processRegistrationInStore(
     },
   };
 }
+
+export const DEFAULT_SCRIPT_URL =
+  'https://script.google.com/macros/s/AKfycbwVepcF9W7LYt0ix7MJKw8mcbTUxJrXXnlGif4mLR-g40UNPPu9epsfRD1aDJsShILX/exec';
+
+export interface AppsScriptApiResponse {
+  status?: 'success' | 'updated' | 'locked' | 'error';
+  registrationId?: string;
+  serialNo?: number | string;
+  submittedAt?: string;
+  updatedAt?: string;
+  busy?: boolean;
+  message?: string;
+}
+
+export function isValidScriptUrl(url: string): boolean {
+  const trimmed = String(url || '').trim();
+  if (!trimmed || trimmed.includes('PASTE_YOUR_')) return false;
+  return /^https:\/\/script\.google\.com\/macros\/s\/[^/\s]+\/exec$/.test(trimmed);
+}
+
+export function buildSubmissionPayload(formData: RegistrationFormData): Record<string, string> {
+  const qualification = formData.qualification.trim();
+  const state = formData.state.trim();
+  const streamTrade = formData.streamTrade.trim();
+  const experienceStatus = formData.experienceStatus.trim();
+  const institutionName = formData.institutionName.trim();
+
+  return {
+    candidateName: toTitleCase(formData.candidateName.replace(/\s+/g, ' ').trim()),
+    fatherName: toTitleCase(formData.fatherName.replace(/\s+/g, ' ').trim()),
+    dob: formData.dob.trim(),
+    gender: formData.gender.trim(),
+    category: formData.category.trim(),
+    aadhaar: formData.aadhaar.trim(),
+    mobile: normalizeMobile(formData.mobile),
+    email: formData.email.trim(),
+    address: formData.address.trim(),
+    state,
+    district: state === 'Haryana' ? formData.district.trim() : '',
+    qualification,
+    streamTrade,
+    otherDetails: streamTrade === 'Other' ? formData.otherDetails.trim() : '',
+    institutionName,
+    otherInstitutionName:
+      qualification === 'ITI' && institutionName === 'Other'
+        ? formData.otherInstitutionName.trim()
+        : '',
+    passoutYear: formData.passoutYear.trim(),
+    experienceStatus,
+    experienceYears: experienceStatus === 'Experienced' ? formData.experienceYears.trim() : '',
+    website: formData.website,
+  };
+}
+
+export function mapApiResponseToSubmissionResult(
+  api: AppsScriptApiResponse,
+  payload: Record<string, string>,
+): SubmissionResult {
+  if (api.status === 'locked') {
+    const parsedSerial = Number(api.serialNo);
+    return {
+      status: 'locked',
+      registrationId: String(api.registrationId || ''),
+      serialNo: Number.isFinite(parsedSerial) ? parsedSerial : undefined,
+      message:
+        api.message || 'Updates are closed — your existing Registration ID is shown below.',
+    };
+  }
+
+  if (api.status === 'success' || api.status === 'updated') {
+    const parsedSerial = Number(api.serialNo);
+    const timestamp = api.updatedAt || api.submittedAt || new Date().toISOString();
+    const experienceLabel =
+      payload.experienceStatus === 'Experienced'
+        ? `Experienced (${payload.experienceYears})`
+        : payload.experienceStatus;
+
+    return {
+      status: api.status,
+      registrationId: String(api.registrationId || ''),
+      serialNo: Number.isFinite(parsedSerial) ? parsedSerial : undefined,
+      timestamp,
+      message:
+        api.message ||
+        (api.status === 'updated'
+          ? 'Your details have been updated — your existing Registration ID remains the same.'
+          : 'Registration Successful!'),
+      summary: {
+        candidateName: payload.candidateName,
+        fatherName: payload.fatherName,
+        qualificationLabel: getQualificationLabel(payload.qualification),
+        streamLabel: getStreamLabel(payload.qualification, payload.streamTrade),
+        otherDetails: payload.streamTrade === 'Other' ? payload.otherDetails : '',
+        experienceLabel,
+        timestampLabel: formatDisplayDateTime(timestamp),
+      },
+    };
+  }
+
+  return {
+    status: 'error',
+    busy: Boolean(api.busy),
+    message: api.message || 'Unable to submit your registration. Please try again.',
+  };
+}
+

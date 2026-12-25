@@ -1,29 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ConfirmationSlip } from './components/ConfirmationSlip';
 import { RegistrationForm } from './components/RegistrationForm';
 import {
-  DemoStoreState,
+  AppsScriptApiResponse,
+  DEFAULT_SCRIPT_URL,
   FormErrors,
   FormFieldKey,
   LiveValidatedFieldKey,
   QualificationKey,
   RegistrationFormData,
   SubmissionResult,
-  createEmptyDemoStore,
+  buildSubmissionPayload,
   createEmptyFormData,
   getLiveFieldFeedback,
-  processRegistrationInStore,
+  isValidScriptUrl,
+  mapApiResponseToSubmissionResult,
   toTitleCase,
   validateFormData,
 } from './utils/registrationLogic';
 
 const LIVE_FIELDS: LiveValidatedFieldKey[] = ['dob', 'aadhaar', 'mobile', 'email'];
 
+const SCRIPT_URL = String(import.meta.env.VITE_SCRIPT_URL || DEFAULT_SCRIPT_URL).trim();
+
 function isLiveField(field: FormFieldKey): field is LiveValidatedFieldKey {
   return LIVE_FIELDS.includes(field as LiveValidatedFieldKey);
 }
-
-const STORAGE_KEY = 'hansi_iti_jobfair_demo_store_v1';
 
 const FIELD_ORDER: FormFieldKey[] = [
   'candidateName',
@@ -47,23 +49,38 @@ const FIELD_ORDER: FormFieldKey[] = [
   'experienceYears',
 ];
 
-function loadInitialStore(): DemoStoreState {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createEmptyDemoStore();
-    const parsed = JSON.parse(raw) as DemoStoreState;
-    if (
-      parsed &&
-      typeof parsed.lastRegNo === 'number' &&
-      Array.isArray(parsed.records) &&
-      Array.isArray(parsed.updateLog)
-    ) {
-      return parsed;
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+async function sendToAppsScriptWithRetry(
+  url: string,
+  params: URLSearchParams,
+  onStatusLabel: (label: string) => void,
+): Promise<AppsScriptApiResponse> {
+  for (let attempt = 0; attempt <= 2; attempt++) {
+    if (attempt === 0) {
+      onStatusLabel('Submitting...');
+    } else {
+      onStatusLabel(`Server is busy, retrying... (${attempt}/2)`);
+      await wait(2500);
     }
-  } catch {
-    // Ignore corrupted storage
+
+    try {
+      const res = await fetch(url, { method: 'POST', body: params });
+      const data = (await res.json()) as AppsScriptApiResponse;
+      if (data && data.busy === true && attempt < 2) {
+        continue;
+      }
+      return data;
+    } catch (err) {
+      if (attempt < 2) {
+        continue;
+      }
+      throw err;
+    }
   }
-  return createEmptyDemoStore();
+  throw new Error('Unable to reach server');
 }
 
 export default function App() {
@@ -72,22 +89,8 @@ export default function App() {
   const [touched, setTouched] = useState<Partial<Record<FormFieldKey, boolean>>>({});
   const [bannerError, setBannerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [submitLabel, setSubmitLabel] = useState('Submitting...');
   const [slipResult, setSlipResult] = useState<SubmissionResult | null>(null);
-  const [demoStore, setDemoStore] = useState<DemoStoreState>(loadInitialStore);
-
-  const didMountRef = useRef(false);
-
-  useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      return;
-    }
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(demoStore));
-    } catch {
-      // Ignore storage quota issues
-    }
-  }, [demoStore]);
 
   const clearErrorKeys = (keys: FormFieldKey[]) => {
     setErrors((prev) => {
@@ -154,7 +157,13 @@ export default function App() {
       institutionName: '',
       otherInstitutionName: '',
     }));
-    clearErrorKeys(['qualification', 'streamTrade', 'otherDetails', 'institutionName', 'otherInstitutionName']);
+    clearErrorKeys([
+      'qualification',
+      'streamTrade',
+      'otherDetails',
+      'institutionName',
+      'otherInstitutionName',
+    ]);
     setBannerError('');
   };
 
@@ -164,7 +173,9 @@ export default function App() {
       institutionName: value,
       otherInstitutionName: value === 'Other' ? prev.otherInstitutionName : '',
     }));
-    clearErrorKeys(value !== 'Other' ? ['institutionName', 'otherInstitutionName'] : ['institutionName']);
+    clearErrorKeys(
+      value !== 'Other' ? ['institutionName', 'otherInstitutionName'] : ['institutionName'],
+    );
     setBannerError('');
   };
 
@@ -184,11 +195,21 @@ export default function App() {
       experienceStatus: status,
       experienceYears: status === 'Experienced' ? prev.experienceYears : '',
     }));
-    clearErrorKeys(status !== 'Experienced' ? ['experienceStatus', 'experienceYears'] : ['experienceStatus']);
+    clearErrorKeys(
+      status !== 'Experienced' ? ['experienceStatus', 'experienceYears'] : ['experienceStatus'],
+    );
     setBannerError('');
   };
 
-  const handleSubmit = (focusField: (field: FormFieldKey) => void) => {
+  const handleSubmit = async (focusField: (field: FormFieldKey) => void) => {
+    if (!isValidScriptUrl(SCRIPT_URL)) {
+      setBannerError(
+        'Warning: This form is not connected to the server yet. Please ask the administrator to configure SCRIPT_URL.',
+      );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     const validationErrors = validateFormData(formData);
     const firstInvalid = FIELD_ORDER.find((key) => validationErrors[key]);
     if (firstInvalid) {
@@ -203,27 +224,36 @@ export default function App() {
       return;
     }
 
+    const payload = buildSubmissionPayload(formData);
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(payload)) {
+      params.append(key, value);
+    }
+
     setErrors({});
     setBannerError('');
     setSubmitting(true);
+    setSubmitLabel('Submitting...');
 
-    window.setTimeout(() => {
-      const { nextStore, result } = processRegistrationInStore(demoStore, formData, {
-        allowUpdates: true,
-        saveBackupLog: true,
-      });
+    try {
+      const apiResponse = await sendToAppsScriptWithRetry(SCRIPT_URL, params, setSubmitLabel);
+      const result = mapApiResponseToSubmissionResult(apiResponse || {}, payload);
 
       if (result.status === 'error') {
         setBannerError(result.message);
-        setSubmitting(false);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
 
-      setDemoStore(nextStore);
       setSlipResult(result);
-      setSubmitting(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 220);
+    } catch {
+      setBannerError('Unable to reach the server. Please check your connection and try again.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setSubmitting(false);
+      setSubmitLabel('Submitting...');
+    }
   };
 
   const handleNewForm = () => {
@@ -232,6 +262,7 @@ export default function App() {
     setTouched({});
     setBannerError('');
     setSubmitting(false);
+    setSubmitLabel('Submitting...');
     setSlipResult(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -253,6 +284,7 @@ export default function App() {
             errors={errors}
             touched={touched}
             submitting={submitting}
+            submitLabel={submitLabel}
             bannerError={bannerError}
             onFieldChange={handleFieldChange}
             onFieldBlur={handleFieldBlur}
