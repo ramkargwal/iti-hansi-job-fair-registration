@@ -2,7 +2,7 @@
 // Google Apps Script Backend (Code.gs)
 
 const SHEET_NAME = "Sheet1";
-const REG_PREFIX = "REG-";
+const REG_PREFIX = "R";
 
 // Change to true to make Aadhaar Number mandatory
 const AADHAAR_REQUIRED = false;
@@ -216,8 +216,9 @@ function getNextRegNumber(sheet, lastRow) {
     const idValues = sheet.getRange(2, 2, lastRow - 1, 1).getValues();
     for (let i = 0; i < idValues.length; i++) {
       const rawId = String(idValues[i][0] || "").trim();
-      if (rawId.indexOf(REG_PREFIX) === 0) {
-        const numericPart = parseInt(rawId.substring(REG_PREFIX.length), 10);
+      const match = rawId.match(/^(?:REG-|R)(\d+)$/);
+      if (match) {
+        const numericPart = parseInt(match[1], 10);
         if (!isNaN(numericPart) && numericPart > lastNum) lastNum = numericPart;
       }
     }

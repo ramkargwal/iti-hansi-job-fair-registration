@@ -399,7 +399,7 @@ test('processRegistrationInStore mirrors Code.gs new, update with backup log, lo
   assert.equal(first.nextStore.records[0].data.Experience_Status, 'Experienced');
   assert.equal(first.nextStore.records[0].data.Experience_Years, '4 Years');
   assert.equal(first.result.status, 'success');
-  assert.equal(first.result.registrationId, 'REG-0001');
+  assert.equal(first.result.registrationId, 'R0001');
   assert.equal(first.result.message, 'Registration Successful!');
   assert.equal(first.result.summary?.qualificationLabel, 'ITI');
   assert.equal(first.result.summary?.streamLabel, 'Electrician');
@@ -411,7 +411,7 @@ test('processRegistrationInStore mirrors Code.gs new, update with backup log, lo
     { now: new Date('2026-12-25T11:00:00.000Z') },
   );
   assert.equal(second.result.status, 'success');
-  assert.equal(second.result.registrationId, 'REG-0002');
+  assert.equal(second.result.registrationId, 'R0002');
   assert.equal(second.result.serialNo, 2);
   assert.equal(second.nextStore.records.length, 2);
   assert.equal(second.nextStore.records[0].data.Stream_Trade_Degree, 'Electrician');
@@ -452,6 +452,8 @@ test('Deliverable standalone-index.html and Code.gs parse cleanly with zero dupl
   assert.ok(!html.includes('duplicateModal'));
   assert.ok(!html.includes('confirmUpdate'));
   assert.ok(!html.includes('status === "duplicate"'));
+  assert.ok(!html.includes('slipSerialNo'));
+  assert.ok(!html.includes('slipSummaryTable'));
   const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(scriptMatch, 'standalone-index.html must contain inline script');
   assert.doesNotThrow(() => new vm.Script(scriptMatch[1], { filename: 'standalone-index.js' }));
@@ -474,7 +476,7 @@ test('Deliverable standalone-index.html and Code.gs parse cleanly with zero dupl
   assert.ok(!gs.includes('status: "duplicate"'));
   assert.ok(!gs.includes('ALLOW_UPDATES'));
   assert.doesNotThrow(() => new vm.Script(gs, { filename: 'Code.gs' }));
-  assert.ok(gs.includes('const REG_PREFIX = "REG-";'));
+  assert.ok(gs.includes('const REG_PREFIX = "R";'));
   assert.ok(!gs.includes('Sheet_Row'));
   assert.ok(!gs.includes('"Percentage"'));
   assert.ok(gs.includes('const ALLOWED_GENDER = ["Male", "Female"];'));
@@ -555,19 +557,19 @@ test('Apps Script URL validator, payload builder, and response mapper match Code
   const successResult = mapApiResponseToSubmissionResult(
     {
       status: 'success',
-      registrationId: 'REG-0001',
+      registrationId: 'R0001',
       serialNo: 1,
       submittedAt: '2026-12-25T08:00:00.000Z',
     },
     payload,
   );
   assert.equal(successResult.status, 'success');
-  assert.equal(successResult.registrationId, 'REG-0001');
+  assert.equal(successResult.registrationId, 'R0001');
   assert.equal(successResult.serialNo, 1);
   assert.equal(successResult.summary?.experienceLabel, 'Experienced (2 Years)');
 
   const lockedResult = mapApiResponseToSubmissionResult(
-    { status: 'locked', registrationId: 'REG-0001', serialNo: '1' },
+    { status: 'locked', registrationId: 'R0001', serialNo: '1' },
     payload,
   );
   assert.equal(lockedResult.status, 'locked');

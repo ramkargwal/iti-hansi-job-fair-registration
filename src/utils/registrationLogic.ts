@@ -5,7 +5,7 @@ export interface OptionItem {
 
 export type QualificationKey = '10th' | '12th' | 'ITI' | 'Diploma' | 'Graduation';
 
-export const REG_PREFIX = 'REG-';
+export const REG_PREFIX = 'R';
 
 // Set to true to make Aadhaar mandatory
 export const AADHAAR_REQUIRED = false;

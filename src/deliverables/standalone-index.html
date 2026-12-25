@@ -109,18 +109,14 @@
     .btn-primary:disabled { opacity: .72; cursor: not-allowed; }
     .btn-secondary { background: #fff; color: var(--primary); border: 1.5px solid var(--primary); }
     .btn-secondary:hover { background: #eef5fc; }
-    .slip-banner { border-radius: 10px; padding: 14px 16px; font-size: 17px; font-weight: 700; margin-bottom: 18px; border: 1.5px solid transparent; }
+    .slip-banner { border-radius: 10px; padding: 14px 16px; font-size: 17px; font-weight: 700; margin-bottom: 18px; border: 1.5px solid transparent; text-align: center; }
     .slip-banner.status-success { background: var(--success-bg); border-color: var(--success-border); color: var(--success-text); }
     .slip-banner.status-updated { background: var(--updated-bg); border-color: var(--updated-border); color: var(--updated-text); }
     .slip-banner.status-locked { background: var(--locked-bg); border-color: var(--locked-border); color: var(--locked-text); }
     .id-boxes { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 18px; }
-    .id-box { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 14px; text-align: center; background: #f8fafc; }
-    .id-label { font-size: 14px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
-    .id-value { font-size: 26px; font-weight: 800; color: var(--primary); letter-spacing: .4px; word-break: break-word; }
-    .summary-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
-    .summary-table th, .summary-table td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; font-size: 15px; }
-    .summary-table th { width: 40%; color: var(--muted); font-weight: 600; }
-    .summary-table td { color: var(--text); font-weight: 600; word-break: break-word; }
+    .id-box { border: 1.5px solid rgba(11,79,138,.3); border-radius: 12px; padding: 24px 16px; text-align: center; background: #f8fafc; }
+    .id-label { font-size: 14px; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+    .id-value { font-size: 36px; font-weight: 800; color: var(--primary); letter-spacing: 1px; word-break: break-word; }
     .slip-note { margin: 0 0 18px; padding: 10px 12px; background: #f1f5f9; border-radius: 8px; font-size: 14px; text-align: center; }
     .slip-actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
     @media (min-width: 640px) {
@@ -129,7 +125,7 @@
       .header-line-1 { font-size: 28px; }
       .header-line-2 { font-size: 22px; }
       .card { padding: 24px; }
-      .grid, .id-boxes, .slip-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid, .slip-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media print {
       @page { size: A4 portrait; margin: 14mm; }
@@ -317,12 +313,7 @@
           <div class="id-label">Registration ID</div>
           <div class="id-value" id="slipRegId"></div>
         </div>
-        <div class="id-box">
-          <div class="id-label">Serial Number</div>
-          <div class="id-value" id="slipSerialNo"></div>
-        </div>
       </div>
-      <table class="summary-table hidden" id="slipSummaryTable"><tbody id="slipSummaryBody"></tbody></table>
       <p class="slip-note">Please take a screenshot or keep a printout of this slip for verification.</p>
       <div class="slip-actions no-print">
         <button type="button" id="printBtn" class="btn-primary">Print / Save</button>
@@ -485,9 +476,6 @@
     const confirmationSlip = document.getElementById("confirmationSlip");
     const slipBanner = document.getElementById("slipBanner");
     const slipRegId = document.getElementById("slipRegId");
-    const slipSerialNo = document.getElementById("slipSerialNo");
-    const slipSummaryTable = document.getElementById("slipSummaryTable");
-    const slipSummaryBody = document.getElementById("slipSummaryBody");
 
     function getTodayISO() {
       const now = new Date();
@@ -773,28 +761,12 @@
       return d;
     }
 
-    function appendRow(label, val) {
-      const tr = document.createElement("tr"), th = document.createElement("th"), td = document.createElement("td");
-      th.textContent = label; td.textContent = val; tr.appendChild(th); tr.appendChild(td); slipSummaryBody.appendChild(tr);
-    }
-
-    function showSlip(result, d) {
+    function showSlip(result) {
       slipBanner.className = "slip-banner";
-      slipSummaryBody.innerHTML = "";
       if (result.status === "success") { slipBanner.classList.add("status-success"); slipBanner.textContent = "Registration Successful!"; }
       else if (result.status === "updated") { slipBanner.classList.add("status-updated"); slipBanner.textContent = "Your details have been updated — your existing Registration ID remains the same."; }
       else { slipBanner.classList.add("status-locked"); slipBanner.textContent = "Updates are closed — your existing Registration ID is shown below."; }
       slipRegId.textContent = result.registrationId || "";
-      slipSerialNo.textContent = result.serialNo !== undefined && result.serialNo !== null ? String(result.serialNo) : "";
-      if (result.status === "success" || result.status === "updated") {
-        const qual = d.streamTrade === "Other" && d.otherDetails ? d.qualification + " - Other (" + d.otherDetails + ")" : d.qualification + (d.streamTrade ? " - " + d.streamTrade : "");
-        appendRow("Candidate Name", d.candidateName);
-        appendRow("Father's Name", d.fatherName);
-        appendRow("Educational Qualification", qual);
-        appendRow("Experience", d.experienceStatus === "Experienced" ? "Experienced (" + d.experienceYears + ")" : d.experienceStatus);
-        appendRow(result.status === "updated" ? "Updated At" : "Submitted At", formatDisplayDateTime(result.updatedAt || result.submittedAt));
-        slipSummaryTable.classList.remove("hidden");
-      } else { slipSummaryTable.classList.add("hidden"); }
       form.classList.add("hidden"); confirmationSlip.classList.remove("hidden");
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -826,7 +798,7 @@
       submitBtn.disabled = true; setBannerError("");
       try {
         const result = await sendWithRetry(params);
-        if (result && (result.status === "success" || result.status === "updated" || result.status === "locked")) showSlip(result, payload);
+        if (result && (result.status === "success" || result.status === "updated" || result.status === "locked")) showSlip(result);
         else { setBannerError((result && result.message) || "Unable to submit your registration. Please try again."); window.scrollTo({ top: 0, behavior: "smooth" }); }
       } catch (err) {
         setBannerError("Unable to reach the server. Please check your connection and try again.");

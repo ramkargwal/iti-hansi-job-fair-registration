@@ -23,8 +23,8 @@ A mobile-first online candidate registration portal built for the **Government I
 - **Spam & Sheet Safety**: Hidden honeypot field (`website`) and formula-injection sanitization (`=`, `+`, `-`, `@`, tab, CR) before storing values.
 
 ### Registration & Printable Confirmation Slip
-- **Fast Append-Only Registration**: Every valid submission is appended immediately with a new sequential Registration ID (`REG-0001`, `REG-0002`, ...) and Serial Number—no duplicate mobile cross-check or overwriting.
-- **A4 Print-Ready Slip**: Dedicated confirmation slip displaying Registration ID, Serial Number, candidate summary, timestamp, and `Print / Save` / `Fill New Form` actions with `@media print` styling.
+- **Fast Append-Only Registration**: Every valid submission is appended immediately with a new sequential Registration ID (`R0001`, `R0002`, ...)—no duplicate mobile cross-check or overwriting.
+- **A4 Print-Ready Slip**: Clean confirmation slip displaying only the candidate's Registration ID with `Print / Save` and `Fill New Form` actions and `@media print` styling.
 
 ### Persistence & Google Apps Script Deliverables
 - **Live Google Sheets Integration**: Both the React/Vite app (`src/App.tsx`, configurable via `VITE_SCRIPT_URL`) and `src/deliverables/standalone-index.html` submit directly to the deployed Google Apps Script `/exec` endpoint with retry handling for busy responses.
