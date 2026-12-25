@@ -15,6 +15,10 @@ body {
   padding: 0;
 }
 
+.font-display {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
 .jobfair-input {
   min-height: 44px;
   font-family: inherit;
@@ -41,15 +45,23 @@ body {
 
   .print-only-card {
     box-shadow: none !important;
-    border: 1.5px solid #0b4f8a !important;
+    border: 1.5px solid #0b3b6e !important;
     max-width: 100% !important;
     margin: 0 !important;
   }
 
   .print-header-card {
     box-shadow: none !important;
-    border: 1.5px solid #0b4f8a !important;
-    color: #0b4f8a !important;
+    border: 1.5px solid #0b3b6e !important;
+    border-top: 3px solid #c5963e !important;
+    color: #0b3b6e !important;
     background: #ffffff !important;
+  }
+
+  .print-header-card .header-inst,
+  .print-header-card .header-title,
+  .print-header-card .header-date {
+    color: #0b3b6e !important;
+    text-shadow: none !important;
   }
 }

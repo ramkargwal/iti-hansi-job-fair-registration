@@ -270,10 +270,23 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#f3f6fb] px-3 py-4 pb-10 sm:px-4 sm:py-7">
       <main className="mx-auto w-full max-w-[780px]">
-        <header className="print-header-card mb-5 rounded-xl bg-gradient-to-br from-[#0b4f8a] to-[#0d5da3] px-4 py-6 text-center text-white shadow-md sm:px-6 sm:py-7">
-          <p className="m-0 text-2xl font-bold leading-snug sm:text-[28px]">Government ITI Hansi</p>
-          <p className="mt-1.5 mb-1 text-xl font-semibold leading-snug sm:text-[22px]">Mega Job Fair</p>
-          <p className="m-0 text-base font-medium opacity-95">28 December 2026</p>
+        <header className="print-header-card mb-5 overflow-hidden rounded-2xl bg-gradient-to-br from-[#072c56] via-[#0c467e] to-[#093664] text-center text-white shadow-[0_12px_32px_rgba(7,44,86,0.22)]">
+          <div className="h-[3px] w-full bg-gradient-to-r from-[#b88935] via-[#e6c373] to-[#b88935]" aria-hidden="true" />
+          <div className="px-5 py-7 sm:px-8 sm:py-9">
+            <p className="header-inst font-display m-0 text-[12.5px] font-semibold uppercase tracking-[0.18em] text-[#dce8f5] sm:text-[14.5px]">
+              Government ITI Hansi
+            </p>
+            <h1 className="header-title font-display mt-2 mb-0 text-[34px] font-extrabold leading-[1.12] tracking-[-0.025em] text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)] sm:mt-2.5 sm:text-[46px]">
+              Mega Job Fair
+            </h1>
+            <div className="mt-4 flex items-center justify-center gap-3 sm:mt-5 sm:gap-4">
+              <span className="h-px w-8 bg-[#d4a64a]/60 sm:w-12" aria-hidden="true" />
+              <p className="header-date font-display m-0 text-[15px] font-semibold tracking-[0.08em] text-[#f6dfa4] tabular-nums sm:text-[17.5px]">
+                28 December 2026
+              </p>
+              <span className="h-px w-8 bg-[#d4a64a]/60 sm:w-12" aria-hidden="true" />
+            </div>
+          </div>
         </header>
 
         {slipResult ? (
