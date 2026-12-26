@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { EVENT_CONFIG, formatEventDocumentTitle, isLongEventTitle } from '../eventConfig';
-import { buildSlipFilename } from './slipImage';
+import { buildSlipDetailRows, buildSlipFilename, formatSlipQualification } from './slipImage';
 import {
   DEFAULT_SCRIPT_URL,
   EXPERIENCE_STATUS_OPTIONS,
@@ -461,6 +461,8 @@ test('Deliverable standalone-index.html and Code.gs parse cleanly with zero dupl
   assert.ok(html.includes('id="downloadSlipBtn"'));
   assert.ok(html.includes('id="downloadNotice"'));
   assert.ok(html.includes('Downloads या Gallery में चेक करें'));
+  assert.ok(html.includes('CANDIDATE DETAILS'));
+  assert.ok(html.includes('lastSlipDetails'));
   assert.ok(!html.includes('duplicateModal'));
   assert.ok(!html.includes('confirmUpdate'));
   assert.ok(!html.includes('status === "duplicate"'));
@@ -992,7 +994,7 @@ test('Code.gs VM simulation handles 1,000+ append-only submissions, row expansio
   assert.equal(post({ ...baseParam, requestId: 'after-open-0001' }).registrationId, 'R1002');
 });
 
-test('buildSlipFilename creates safe, readable PNG filenames for any event name', () => {
+test('buildSlipFilename and buildSlipDetailRows format downloaded slip details cleanly', () => {
   assert.equal(buildSlipFilename('R0001', 'Mega Job Fair'), 'Mega-Job-Fair-R0001.png');
   assert.equal(
     buildSlipFilename('R1234', 'Pradhan Mantri National Apprenticeship Mela'),
@@ -1000,6 +1002,35 @@ test('buildSlipFilename creates safe, readable PNG filenames for any event name'
   );
   assert.equal(buildSlipFilename('R0005', '  !!!  '), 'Registration-Slip-R0005.png');
   assert.equal(buildSlipFilename('', 'Job Fair'), 'Job-Fair-SLIP.png');
+
+  assert.equal(
+    formatSlipQualification({ qualificationLabel: 'ITI', streamLabel: 'Electrician' }),
+    'ITI — Electrician',
+  );
+  assert.equal(
+    formatSlipQualification({
+      qualificationLabel: 'ITI',
+      streamLabel: 'Other',
+      otherDetails: 'CNC Operator',
+    }),
+    'ITI — Other (CNC Operator)',
+  );
+  assert.deepEqual(
+    buildSlipDetailRows({
+      candidateName: 'Amit Kumar',
+      fatherName: 'Rajesh Kumar',
+      qualificationLabel: 'ITI',
+      streamLabel: 'Electrician',
+      experienceLabel: 'Experienced (4 Years)',
+    }),
+    [
+      { label: 'Candidate Name', value: 'Amit Kumar' },
+      { label: "Father's Name", value: 'Rajesh Kumar' },
+      { label: 'Qualification', value: 'ITI — Electrician' },
+      { label: 'Experience', value: 'Experienced (4 Years)' },
+    ],
+  );
+  assert.deepEqual(buildSlipDetailRows(undefined), []);
 });
 
 

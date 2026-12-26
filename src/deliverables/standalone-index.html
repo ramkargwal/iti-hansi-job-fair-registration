@@ -1054,6 +1054,16 @@
           window.scrollTo({ top: 0, behavior: "smooth" });
         } else if (result && (result.status === "success" || result.status === "updated" || result.status === "locked")) {
           pendingRequest = null; clearPendingRequest();
+          lastSlipDetails = {
+            candidateName: payload.candidateName,
+            fatherName: payload.fatherName,
+            qualification: payload.qualification,
+            streamTrade: payload.streamTrade,
+            otherDetails: payload.otherDetails,
+            experienceLabel: payload.experienceStatus === "Experienced"
+              ? "Experienced (" + payload.experienceYears + ")"
+              : payload.experienceStatus
+          };
           showSlip(result);
         } else {
           if (!result || !result.busy) { pendingRequest = null; clearPendingRequest(); }
@@ -1077,11 +1087,27 @@
     const downloadSlipBtn = document.getElementById("downloadSlipBtn");
     const downloadNotice = document.getElementById("downloadNotice");
     let lastSlipStatus = "success";
+    let lastSlipDetails = null;
 
     function buildSlipFilename(regId, evName) {
       const safeEv = String(evName || "Registration-Slip").trim().replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "Registration-Slip";
       const safeId = String(regId || "SLIP").trim().replace(/[^A-Za-z0-9_-]+/g, "");
       return safeId ? safeEv + "-" + safeId + ".png" : safeEv + ".png";
+    }
+    function buildSlipDetailRows(details) {
+      if (!details) return [];
+      const rows = [];
+      if (details.candidateName) rows.push({ label: "Candidate Name", value: details.candidateName });
+      if (details.fatherName) rows.push({ label: "Father's Name", value: details.fatherName });
+      const qual = String(details.qualification || "").trim();
+      const stream = String(details.streamTrade || "").trim();
+      const other = String(details.otherDetails || "").trim();
+      const qualText = stream
+        ? (qual ? qual + " \u2014 " : "") + (stream === "Other" && other ? "Other (" + other + ")" : stream)
+        : qual;
+      if (qualText) rows.push({ label: "Qualification", value: qualText });
+      if (details.experienceLabel) rows.push({ label: "Experience", value: details.experienceLabel });
+      return rows;
     }
     function drawRoundRect(ctx, x, y, w, h, r) {
       const rad = Math.min(r, w / 2, h / 2);
@@ -1115,16 +1141,28 @@
       const instName = EVENT_CONFIG.instituteName || "";
       const evDate = EVENT_CONFIG.eventDate || "";
       const width = 900, cardX = 56, cardW = width - cardX * 2;
+      const innerX = cardX + 44, innerW = cardW - 88;
       const font = '"Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
       const isLong = evName.trim().length > 26;
       const titleSize = isLong ? 38 : 50;
+      const labelColW = 210, valueColW = innerW - labelColW - 64, detailLineH = 28, detailHeaderH = 48;
+      const detailRows = buildSlipDetailRows(lastSlipDetails);
       const mCanvas = document.createElement("canvas");
       const mCtx = mCanvas.getContext("2d");
       mCtx.font = "800 " + titleSize + "px " + font;
       const titleLines = wrapCanvasLines(mCtx, evName, cardW - 96);
+      mCtx.font = "700 20px " + font;
+      const measuredDetails = detailRows.map(function(row) {
+        const wrapped = wrapCanvasLines(mCtx, row.value, valueColW);
+        const lines = wrapped.length ? wrapped : [""];
+        return { label: row.label, lines: lines, rowH: Math.max(54, lines.length * detailLineH + 26) };
+      });
       const lineH = isLong ? 46 : 58;
       const headerH = 178 + titleLines.length * lineH;
-      const height = 56 + headerH + 340 + 56;
+      const detailsTotalH = measuredDetails.length
+        ? detailHeaderH + measuredDetails.reduce(function(s, r){ return s + r.rowH; }, 0) + 24
+        : 0;
+      const height = 56 + headerH + (36 + 74 + 24 + 140 + detailsTotalH + 56) + 56;
       const canvas = document.createElement("canvas");
       canvas.width = width * 2; canvas.height = height * 2;
       const ctx = canvas.getContext("2d");
@@ -1164,7 +1202,7 @@
       ctx.stroke();
       ctx.restore();
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      const innerX = cardX + 44, innerW = cardW - 88, bY = cardY + headerH + 36, bH = 74;
+      const bY = cardY + headerH + 36, bH = 74;
       const isOk = !lastSlipStatus || lastSlipStatus === "success";
       drawRoundRect(ctx, innerX, bY, innerW, bH, 14);
       ctx.fillStyle = isOk ? "#ecfdf5" : lastSlipStatus === "updated" ? "#eff6ff" : "#fffbeb"; ctx.fill();
@@ -1172,16 +1210,48 @@
       ctx.fillStyle = isOk ? "#14532d" : lastSlipStatus === "updated" ? "#1e3a8a" : "#78350f";
       ctx.font = "700 26px " + font;
       ctx.fillText(isOk ? "Registration Successful!" : lastSlipStatus === "updated" ? "Registration Updated!" : "Existing Registration ID", width / 2, bY + bH / 2 + 1);
-      const idY = bY + bH + 28, idH = 148;
+      const idY = bY + bH + 24, idH = 140;
       drawRoundRect(ctx, innerX, idY, innerW, idH, 18);
       ctx.fillStyle = "#f8fafc"; ctx.fill();
       ctx.strokeStyle = "rgba(11,79,138,0.28)"; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = "#4b6075"; ctx.font = "600 20px " + font;
-      ctx.fillText("Registration ID", width / 2, idY + 46);
-      ctx.fillStyle = "#0b4f8a"; ctx.font = "800 58px " + font;
-      ctx.fillText(regId, width / 2, idY + 102);
+      ctx.fillStyle = "#4b6075"; ctx.font = "600 19px " + font;
+      ctx.fillText("Registration ID", width / 2, idY + 42);
+      ctx.fillStyle = "#0b4f8a"; ctx.font = "800 56px " + font;
+      ctx.fillText(regId, width / 2, idY + 96);
+      let footerAnchorY = idY + idH;
+      if (measuredDetails.length) {
+        const detY = idY + idH + 24;
+        const detH = detailHeaderH + measuredDetails.reduce(function(s, r){ return s + r.rowH; }, 0);
+        drawRoundRect(ctx, innerX, detY, innerW, detH, 16);
+        ctx.fillStyle = "#ffffff"; ctx.fill();
+        ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.save();
+        drawRoundRect(ctx, innerX, detY, innerW, detH, 16);
+        ctx.clip();
+        ctx.fillStyle = "#eef4fa"; ctx.fillRect(innerX, detY, innerW, detailHeaderH);
+        ctx.restore();
+        ctx.textAlign = "left"; ctx.textBaseline = "middle";
+        ctx.fillStyle = "#0b4f8a"; ctx.font = "700 17px " + font;
+        ctx.fillText("CANDIDATE DETAILS", innerX + 24, detY + detailHeaderH / 2 + 1);
+        let rowY = detY + detailHeaderH;
+        for (let i = 0; i < measuredDetails.length; i++) {
+          const row = measuredDetails[i];
+          if (i > 0) {
+            ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(innerX + 24, rowY); ctx.lineTo(innerX + innerW - 24, rowY); ctx.stroke();
+          }
+          const cy = rowY + (row.rowH - (row.lines.length - 1) * detailLineH) / 2;
+          ctx.fillStyle = "#4b6075"; ctx.font = "600 18.5px " + font;
+          ctx.fillText(row.label, innerX + 24, cy);
+          ctx.fillStyle = "#102438"; ctx.font = "700 20px " + font;
+          row.lines.forEach(function(ln, li){ ctx.fillText(ln, innerX + 24 + labelColW + 16, cy + li * detailLineH); });
+          rowY += row.rowH;
+        }
+        footerAnchorY = detY + detH;
+      }
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillStyle = "#64748b"; ctx.font = "500 16px " + font;
-      ctx.fillText(instName + "  \u00b7  " + evDate, width / 2, idY + idH + 34);
+      ctx.fillText(instName + "  \u00b7  " + evDate, width / 2, footerAnchorY + 34);
       const filename = buildSlipFilename(regId, evName);
       const a = document.createElement("a");
       a.download = filename;
@@ -1229,6 +1299,7 @@
     document.getElementById("newFormBtn").addEventListener("click", function() {
       isSubmitting = false;
       pendingRequest = null;
+      lastSlipDetails = null;
       clearPendingRequest();
       form.reset(); clearAllErrors();
       touchedFields.dob = false; touchedFields.aadhaar = false; touchedFields.mobile = false; touchedFields.email = false;

@@ -1,9 +1,24 @@
+export interface SlipCandidateDetails {
+  candidateName?: string;
+  fatherName?: string;
+  qualificationLabel?: string;
+  streamLabel?: string;
+  otherDetails?: string;
+  experienceLabel?: string;
+}
+
+export interface SlipDetailRow {
+  label: string;
+  value: string;
+}
+
 export interface SlipImageOptions {
   instituteName: string;
   eventName: string;
   eventDate: string;
   registrationId: string;
   status?: 'success' | 'updated' | 'locked' | 'closed' | 'error';
+  details?: SlipCandidateDetails;
 }
 
 export function buildSlipFilename(registrationId: string, eventName: string): string {
@@ -17,6 +32,31 @@ export function buildSlipFilename(registrationId: string, eventName: string): st
     .replace(/[^A-Za-z0-9_-]+/g, '');
   const prefix = safeEvent || 'Registration-Slip';
   return safeId ? `${prefix}-${safeId}.png` : `${prefix}.png`;
+}
+
+export function formatSlipQualification(details: SlipCandidateDetails): string {
+  const qual = String(details.qualificationLabel || '').trim();
+  const stream = String(details.streamLabel || '').trim();
+  const other = String(details.otherDetails || '').trim();
+  if (!qual && !stream) return '';
+  if (!stream) return qual;
+  const streamPart = stream === 'Other' && other ? `Other (${other})` : stream;
+  return qual ? `${qual} — ${streamPart}` : streamPart;
+}
+
+export function buildSlipDetailRows(details?: SlipCandidateDetails): SlipDetailRow[] {
+  if (!details) return [];
+  const rows: SlipDetailRow[] = [];
+  const candidateName = String(details.candidateName || '').trim();
+  const fatherName = String(details.fatherName || '').trim();
+  const qualification = formatSlipQualification(details);
+  const experience = String(details.experienceLabel || '').trim();
+
+  if (candidateName) rows.push({ label: 'Candidate Name', value: candidateName });
+  if (fatherName) rows.push({ label: "Father's Name", value: fatherName });
+  if (qualification) rows.push({ label: 'Qualification', value: qualification });
+  if (experience) rows.push({ label: 'Experience', value: experience });
+  return rows;
 }
 
 function drawRoundedRect(
@@ -70,21 +110,49 @@ export function renderSlipToCanvas(options: SlipImageOptions): HTMLCanvasElement
   const width = 900;
   const cardX = 56;
   const cardW = width - cardX * 2;
+  const innerX = cardX + 44;
+  const innerW = cardW - 88;
   const fontFamily = '"Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
   const isLong = options.eventName.trim().length > 26;
   const titleFontSize = isLong ? 38 : 50;
+  const detailRows = buildSlipDetailRows(options.details);
 
-  // Measure title wrapping before sizing the final canvas
+  const labelColW = 210;
+  const valueColW = innerW - labelColW - 64;
+  const detailLineH = 28;
+  const detailHeaderH = 48;
+
+  // Measure wrapped text before sizing the final canvas
   const measureCanvas = document.createElement('canvas');
   const measureCtx = measureCanvas.getContext('2d');
   let titleLines = [options.eventName.trim() || 'Registration'];
+  const measuredDetails = detailRows.map((row) => ({
+    label: row.label,
+    lines: [row.value],
+    rowH: 52,
+  }));
+
   if (measureCtx) {
     measureCtx.font = `800 ${titleFontSize}px ${fontFamily}`;
     titleLines = wrapTextLines(measureCtx, options.eventName, cardW - 96);
+
+    measureCtx.font = `700 20px ${fontFamily}`;
+    for (let i = 0; i < measuredDetails.length; i++) {
+      const wrapped = wrapTextLines(measureCtx, detailRows[i].value, valueColW);
+      const lines = wrapped.length > 0 ? wrapped : [''];
+      measuredDetails[i].lines = lines;
+      measuredDetails[i].rowH = Math.max(54, lines.length * detailLineH + 26);
+    }
   }
+
   const titleLineHeight = isLong ? 46 : 58;
   const headerH = 178 + titleLines.length * titleLineHeight;
-  const height = 56 + headerH + 340 + 56;
+  const detailsTotalH =
+    measuredDetails.length > 0
+      ? detailHeaderH + measuredDetails.reduce((sum, r) => sum + r.rowH, 0) + 24
+      : 0;
+  const bodyContentH = 36 + 74 + 24 + 140 + detailsTotalH + 56;
+  const height = 56 + headerH + bodyContentH + 56;
 
   const scale = 2;
   const canvas = document.createElement('canvas');
@@ -170,17 +238,13 @@ export function renderSlipToCanvas(options: SlipImageOptions): HTMLCanvasElement
 
   ctx.restore();
 
-  // Re-apply text alignment after ctx.restore() so all body text stays centered
+  // Re-apply centered text alignment after ctx.restore()
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Body area
-  const innerX = cardX + 44;
-  const innerW = cardW - 88;
+  // Success banner
   const bannerY = cardY + headerH + 36;
   const bannerH = 74;
-
-  // Success banner
   const isSuccess = !options.status || options.status === 'success';
   const bannerBg = isSuccess ? '#ecfdf5' : options.status === 'updated' ? '#eff6ff' : '#fffbeb';
   const bannerBorder = isSuccess ? '#15803d' : options.status === 'updated' ? '#1d4ed8' : '#b45309';
@@ -203,8 +267,8 @@ export function renderSlipToCanvas(options: SlipImageOptions): HTMLCanvasElement
   ctx.fillText(bannerLabel, width / 2, bannerY + bannerH / 2 + 1);
 
   // Registration ID box
-  const idBoxY = bannerY + bannerH + 28;
-  const idBoxH = 148;
+  const idBoxY = bannerY + bannerH + 24;
+  const idBoxH = 140;
   drawRoundedRect(ctx, innerX, idBoxY, innerW, idBoxH, 18);
   ctx.fillStyle = '#f8fafc';
   ctx.fill();
@@ -213,21 +277,75 @@ export function renderSlipToCanvas(options: SlipImageOptions): HTMLCanvasElement
   ctx.stroke();
 
   ctx.fillStyle = '#4b6075';
-  ctx.font = `600 20px ${fontFamily}`;
-  ctx.fillText('Registration ID', width / 2, idBoxY + 46);
+  ctx.font = `600 19px ${fontFamily}`;
+  ctx.fillText('Registration ID', width / 2, idBoxY + 42);
 
   ctx.fillStyle = '#0b4f8a';
-  ctx.font = `800 58px ${fontFamily}`;
-  ctx.fillText(options.registrationId || '', width / 2, idBoxY + 102);
+  ctx.font = `800 56px ${fontFamily}`;
+  ctx.fillText(options.registrationId || '', width / 2, idBoxY + 96);
+
+  // Candidate Details section (sourced purely from client form payload — zero extra server load)
+  let footerAnchorY = idBoxY + idBoxH;
+  if (measuredDetails.length > 0) {
+    const detailsY = idBoxY + idBoxH + 24;
+    const detailsH = detailHeaderH + measuredDetails.reduce((sum, r) => sum + r.rowH, 0);
+
+    drawRoundedRect(ctx, innerX, detailsY, innerW, detailsH, 16);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Subtle header bar inside details card
+    ctx.save();
+    drawRoundedRect(ctx, innerX, detailsY, innerW, detailsH, 16);
+    ctx.clip();
+    ctx.fillStyle = '#eef4fa';
+    ctx.fillRect(innerX, detailsY, innerW, detailHeaderH);
+    ctx.restore();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#0b4f8a';
+    ctx.font = `700 17px ${fontFamily}`;
+    ctx.fillText('CANDIDATE DETAILS', innerX + 24, detailsY + detailHeaderH / 2 + 1);
+
+    let rowY = detailsY + detailHeaderH;
+    for (let i = 0; i < measuredDetails.length; i++) {
+      const row = measuredDetails[i];
+      if (i > 0) {
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(innerX + 24, rowY);
+        ctx.lineTo(innerX + innerW - 24, rowY);
+        ctx.stroke();
+      }
+
+      const firstLineCenterY = rowY + (row.rowH - (row.lines.length - 1) * detailLineH) / 2;
+      ctx.fillStyle = '#4b6075';
+      ctx.font = `600 18.5px ${fontFamily}`;
+      ctx.fillText(row.label, innerX + 24, firstLineCenterY);
+
+      ctx.fillStyle = '#102438';
+      ctx.font = `700 20px ${fontFamily}`;
+      row.lines.forEach((line, lineIdx) => {
+        ctx.fillText(line, innerX + 24 + labelColW + 16, firstLineCenterY + lineIdx * detailLineH);
+      });
+
+      rowY += row.rowH;
+    }
+
+    footerAnchorY = detailsY + detailsH;
+  }
 
   // Subtle footer line
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = '#64748b';
   ctx.font = `500 16px ${fontFamily}`;
-  ctx.fillText(
-    `${options.instituteName}  ·  ${options.eventDate}`,
-    width / 2,
-    idBoxY + idBoxH + 34,
-  );
+  ctx.fillText(`${options.instituteName}  ·  ${options.eventDate}`, width / 2, footerAnchorY + 34);
 
   return canvas;
 }

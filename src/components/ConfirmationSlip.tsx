@@ -40,6 +40,7 @@ export function ConfirmationSlip({ result, onNewForm }: ConfirmationSlipProps) {
         eventDate: EVENT_CONFIG.eventDate,
         registrationId: result.registrationId || '',
         status: result.status,
+        details: result.summary,
       });
       setDownloadNotice({
         tone: 'success',
