@@ -607,12 +607,15 @@
     if (!EVENT_CONFIG.registrationOpen) {
       showClosedCard(EVENT_CONFIG.registrationClosedMessage);
     } else if (/^https:\/\/script\.google\.com\/macros\/s\/[^/\s]+\/exec$/.test(SCRIPT_URL.trim())) {
-      fetch(SCRIPT_URL.trim() + "?action=status")
+      const statusController = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const statusTimer = statusController ? setTimeout(function(){ statusController.abort(); }, 8000) : null;
+      fetch(SCRIPT_URL.trim() + "?action=status", statusController ? { signal: statusController.signal } : undefined)
         .then(function(res){ return res.ok ? res.json() : null; })
         .then(function(data){
           if (data && data.registrationOpen === false) showClosedCard(data.message);
         })
-        .catch(function(){});
+        .catch(function(){})
+        .finally(function(){ if (statusTimer) clearTimeout(statusTimer); });
     }
 
     function getTodayISO() {
@@ -909,27 +912,87 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
+    const MAX_SUBMIT_RETRIES = 3;
+    const REQUEST_TIMEOUT_MS = 25000;
+    const PENDING_REQUEST_STORAGE_KEY = "jobfair_pending_request_v1";
+    let isSubmitting = false;
+
+    function generateRequestId() {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+      return "req_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+    }
+    function computeSubmissionFingerprint(payload) {
+      return Object.keys(payload)
+        .filter(function(k){ return k !== "requestId" && k !== "website"; })
+        .sort()
+        .map(function(k){ return k + "=" + (payload[k] || ""); })
+        .join("&");
+    }
+    function loadPendingRequest() {
+      try {
+        const raw = window.sessionStorage.getItem(PENDING_REQUEST_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.fingerprint === "string" && typeof parsed.requestId === "string" && parsed.requestId) return parsed;
+      } catch (err) {}
+      return null;
+    }
+    function savePendingRequest(rec) {
+      try { window.sessionStorage.setItem(PENDING_REQUEST_STORAGE_KEY, JSON.stringify(rec)); } catch (err) {}
+    }
+    function clearPendingRequest() {
+      try { window.sessionStorage.removeItem(PENDING_REQUEST_STORAGE_KEY); } catch (err) {}
+    }
+    let pendingRequest = loadPendingRequest();
+
+    function isRetryableHttpStatus(status) {
+      return status === 408 || status === 429 || (status >= 500 && status <= 599);
+    }
+    function computeRetryDelayMs(retryIndex) {
+      const clamped = Math.max(1, Math.min(retryIndex, 5));
+      const baseMs = Math.min(1500 * Math.pow(2, clamped - 1), 8000);
+      const jitterMs = Math.min(1000 + (clamped - 1) * 500, 2000);
+      return Math.round(baseMs + Math.random() * jitterMs);
+    }
     function wait(ms) { return new Promise(function(r){ setTimeout(r, ms); }); }
+    async function fetchWithTimeout(url, init, timeoutMs) {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? setTimeout(function(){ controller.abort(); }, timeoutMs) : null;
+      try {
+        const opts = Object.assign({}, init, controller ? { signal: controller.signal } : {});
+        return await fetch(url, opts);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
     async function sendWithRetry(params) {
-      for (let attempt = 0; attempt <= 2; attempt++) {
+      for (let attempt = 0; attempt <= MAX_SUBMIT_RETRIES; attempt++) {
         if (attempt === 0) submitBtn.textContent = "Submitting...";
-        else { submitBtn.textContent = "Server is busy, retrying... (" + attempt + "/2)"; await wait(2500); }
+        else {
+          submitBtn.textContent = "Server is busy, retrying... (" + attempt + "/" + MAX_SUBMIT_RETRIES + ")";
+          await wait(computeRetryDelayMs(attempt));
+        }
         try {
-          const res = await fetch(SCRIPT_URL, { method: "POST", body: params });
+          const res = await fetchWithTimeout(SCRIPT_URL, { method: "POST", body: params }, REQUEST_TIMEOUT_MS);
           if (!res.ok) {
-            if (attempt < 2) continue;
+            if (isRetryableHttpStatus(res.status) && attempt < MAX_SUBMIT_RETRIES) continue;
             throw new Error("Server returned HTTP " + res.status);
           }
           const data = await res.json();
-          if (data && data.busy === true && attempt < 2) continue;
+          if (data && data.busy === true && attempt < MAX_SUBMIT_RETRIES) continue;
           return data;
-        } catch (err) { if (attempt < 2) continue; throw err; }
+        } catch (err) {
+          const m = err && err.message ? String(err.message).match(/^Server returned HTTP (\d+)$/) : null;
+          const isPermanentHttp = m && !isRetryableHttpStatus(Number(m[1]));
+          if (isPermanentHttp || attempt >= MAX_SUBMIT_RETRIES) throw err;
+        }
       }
       throw new Error("Unable to reach server");
     }
 
     form.addEventListener("submit", async function(e) {
       e.preventDefault();
+      if (isSubmitting) return;
       if (!isRegistrationCurrentlyOpen) {
         showClosedCard(EVENT_CONFIG.registrationClosedMessage);
         return;
@@ -940,22 +1003,52 @@
       }
       const payload = validateForm();
       if (!payload) return;
+      const fingerprint = computeSubmissionFingerprint(payload);
+      const requestId = pendingRequest && pendingRequest.fingerprint === fingerprint
+        ? pendingRequest.requestId
+        : generateRequestId();
+      pendingRequest = { fingerprint: fingerprint, requestId: requestId };
+      savePendingRequest(pendingRequest);
+
       const params = new URLSearchParams();
       Object.keys(payload).forEach(function(k){ params.append(k, payload[k]); });
+      params.append("requestId", requestId);
+
+      isSubmitting = true;
       submitBtn.disabled = true; setBannerError("");
       try {
         const result = await sendWithRetry(params);
-        if (result && result.status === "closed") { showClosedCard(result.message); window.scrollTo({ top: 0, behavior: "smooth" }); }
-        else if (result && (result.status === "success" || result.status === "updated" || result.status === "locked")) showSlip(result);
-        else { setBannerError((result && result.message) || "Unable to submit your registration. Please try again."); window.scrollTo({ top: 0, behavior: "smooth" }); }
+        if (result && result.status === "closed") {
+          pendingRequest = null; clearPendingRequest();
+          showClosedCard(result.message);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else if (result && (result.status === "success" || result.status === "updated" || result.status === "locked")) {
+          pendingRequest = null; clearPendingRequest();
+          showSlip(result);
+        } else {
+          if (!result || !result.busy) { pendingRequest = null; clearPendingRequest(); }
+          setBannerError(
+            result && result.busy
+              ? "The server is very busy right now. Your details are still here — please tap Submit again to retry safely without creating a duplicate."
+              : ((result && result.message) || "Unable to submit your registration. Please try again.")
+          );
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
       } catch (err) {
-        setBannerError("Unable to reach the server. Please check your connection and try again.");
+        setBannerError("Connection timed out or the server is busy. Your details are still here — please tap Submit again to retry safely without creating a duplicate.");
         window.scrollTo({ top: 0, behavior: "smooth" });
-      } finally { submitBtn.disabled = false; submitBtn.textContent = "Submit"; }
+      } finally {
+        isSubmitting = false;
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Submit";
+      }
     });
 
     document.getElementById("printBtn").addEventListener("click", function(){ window.print(); });
     document.getElementById("newFormBtn").addEventListener("click", function() {
+      isSubmitting = false;
+      pendingRequest = null;
+      clearPendingRequest();
       form.reset(); clearAllErrors();
       touchedFields.dob = false; touchedFields.aadhaar = false; touchedFields.mobile = false; touchedFields.email = false;
       streamTradeSelect.innerHTML = "";

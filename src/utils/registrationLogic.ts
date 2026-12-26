@@ -655,7 +655,8 @@ export function formatDisplayDateTime(value: string | Date): string {
 }
 
 export function formatRegistrationId(counter: number): string {
-  return `${REG_PREFIX}${String(counter).padStart(4, '0')}`;
+  const padded = counter < 10000 ? String(counter).padStart(4, '0') : String(counter);
+  return `${REG_PREFIX}${padded}`;
 }
 
 export interface SubmissionResult {
@@ -665,6 +666,7 @@ export interface SubmissionResult {
   message: string;
   timestamp?: string;
   busy?: boolean;
+  deduplicated?: boolean;
   summary?: {
     candidateName: string;
     fatherName: string;
@@ -792,6 +794,9 @@ export function processRegistrationInStore(
 }
 
 export const DEFAULT_SCRIPT_URL = EVENT_CONFIG.scriptUrl;
+export const REQUEST_TIMEOUT_MS = 25000;
+export const STATUS_CHECK_TIMEOUT_MS = 8000;
+export const MAX_SUBMIT_RETRIES = 3;
 
 export interface AppsScriptApiResponse {
   status?: 'success' | 'updated' | 'locked' | 'closed' | 'error';
@@ -800,6 +805,7 @@ export interface AppsScriptApiResponse {
   submittedAt?: string;
   updatedAt?: string;
   busy?: boolean;
+  deduplicated?: boolean;
   message?: string;
 }
 
@@ -807,6 +813,39 @@ export function isValidScriptUrl(url: string): boolean {
   const trimmed = String(url || '').trim();
   if (!trimmed || trimmed.includes('PASTE_YOUR_')) return false;
   return /^https:\/\/script\.google\.com\/macros\/s\/[^/\s]+\/exec$/.test(trimmed);
+}
+
+export function generateRequestId(): string {
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  const timePart = Date.now().toString(36);
+  const randA = Math.random().toString(36).slice(2, 10);
+  const randB = Math.random().toString(36).slice(2, 10);
+  return `req_${timePart}_${randA}${randB}`;
+}
+
+export function computeSubmissionFingerprint(payload: Record<string, string>): string {
+  const keys = Object.keys(payload)
+    .filter((k) => k !== 'requestId' && k !== 'website')
+    .sort();
+  return keys.map((k) => `${k}=${payload[k] ?? ''}`).join('&');
+}
+
+export function computeRetryDelayMs(retryIndex: number, random: () => number = Math.random): number {
+  const clamped = Math.max(1, Math.min(retryIndex, 5));
+  const baseMs = Math.min(1500 * Math.pow(2, clamped - 1), 8000);
+  const jitterWindowMs = Math.min(1000 + (clamped - 1) * 500, 2000);
+  const r = Math.min(1, Math.max(0, random()));
+  return Math.round(baseMs + r * jitterWindowMs);
+}
+
+export function isRetryableHttpStatus(status: number): boolean {
+  return status === 408 || status === 429 || (status >= 500 && status <= 599);
+}
+
+export function shouldRetryApiResponse(api: AppsScriptApiResponse | null | undefined): boolean {
+  return Boolean(api && api.busy === true);
 }
 
 export function buildSubmissionPayload(formData: RegistrationFormData): Record<string, string> {
@@ -880,6 +919,7 @@ export function mapApiResponseToSubmissionResult(
       registrationId: String(api.registrationId || ''),
       serialNo: Number.isFinite(parsedSerial) ? parsedSerial : undefined,
       timestamp,
+      deduplicated: Boolean(api.deduplicated),
       message:
         api.message ||
         (api.status === 'updated'

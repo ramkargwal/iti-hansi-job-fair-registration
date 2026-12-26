@@ -14,6 +14,13 @@ const AADHAAR_REQUIRED = false;
 const REGISTRATION_OPEN = true;
 const REGISTRATION_CLOSED_MESSAGE = "Online registration for this event is now closed. Please check back for upcoming events.";
 
+// High-traffic reliability settings (tuned for ~1,000+ registrations/hour bursts)
+const REQUEST_CACHE_PREFIX = "REQ_";
+const REQUEST_CACHE_TTL_SECONDS = 21600; // 6 hours (Apps Script max)
+const REG_OPEN_CACHE_KEY = "REG_OPEN_STATUS";
+const REG_OPEN_CACHE_TTL_SECONDS = 60;
+const LOCK_WAIT_MS = 20000;
+
 const SHEET_HEADERS = [
   "Serial_No",
   "Registration_ID",
@@ -132,21 +139,73 @@ function resetRegistrationCounter() {
   PropertiesService.getScriptProperties().setProperty("LAST_REG_NO", "0");
 }
 
+function getScriptCacheSafe() {
+  try {
+    return typeof CacheService !== "undefined" ? CacheService.getScriptCache() : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function sanitizeRequestId(raw) {
+  const id = String(raw || "").trim();
+  return /^[A-Za-z0-9_-]{8,80}$/.test(id) ? id : "";
+}
+
+function getCachedSubmission(cache, requestId) {
+  if (!cache || !requestId) return null;
+  try {
+    const raw = cache.get(REQUEST_CACHE_PREFIX + requestId);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.registrationId) return parsed;
+  } catch (err) {}
+  return null;
+}
+
+function putCachedSubmission(cache, requestId, record) {
+  if (!cache || !requestId || !record) return;
+  try {
+    cache.put(REQUEST_CACHE_PREFIX + requestId, JSON.stringify(record), REQUEST_CACHE_TTL_SECONDS);
+  } catch (err) {}
+}
+
 function isRegistrationOpen() {
+  const cache = getScriptCacheSafe();
+  if (cache) {
+    try {
+      const cached = cache.get(REG_OPEN_CACHE_KEY);
+      if (cached === "false") return false;
+      if (cached === "true") return true;
+    } catch (err) {}
+  }
+
   const override = PropertiesService.getScriptProperties().getProperty("REGISTRATION_OPEN");
-  if (override === "false") return false;
-  if (override === "true") return true;
-  return REGISTRATION_OPEN;
+  const open = override === "false" ? false : (override === "true" ? true : REGISTRATION_OPEN);
+  if (cache) {
+    try {
+      cache.put(REG_OPEN_CACHE_KEY, open ? "true" : "false", REG_OPEN_CACHE_TTL_SECONDS);
+    } catch (err) {}
+  }
+  return open;
 }
 
 // Run this function from the Apps Script toolbar to close registrations immediately (no redeploy needed).
 function closeRegistration() {
   PropertiesService.getScriptProperties().setProperty("REGISTRATION_OPEN", "false");
+  const cache = getScriptCacheSafe();
+  if (cache) {
+    try { cache.put(REG_OPEN_CACHE_KEY, "false", REG_OPEN_CACHE_TTL_SECONDS); } catch (err) {}
+  }
 }
 
 // Run this function from the Apps Script toolbar to re-open registrations immediately (no redeploy needed).
 function openRegistration() {
   PropertiesService.getScriptProperties().setProperty("REGISTRATION_OPEN", "true");
+  const cache = getScriptCacheSafe();
+  if (cache) {
+    try { cache.put(REG_OPEN_CACHE_KEY, "true", REG_OPEN_CACHE_TTL_SECONDS); } catch (err) {}
+  }
 }
 
 function doGet(e) {
@@ -240,7 +299,8 @@ function getTodayISO() {
 }
 
 function formatRegId(num) {
-  return REG_PREFIX + ("0000" + String(num)).slice(-4);
+  const n = String(num);
+  return REG_PREFIX + (num < 10000 ? ("0000" + n).slice(-4) : n);
 }
 
 function getNextRegNumber(sheet, lastRow) {
@@ -283,8 +343,81 @@ function doPost(e) {
     return jsonResponse({ status: "error", message: "Invalid request." });
   }
 
+  // Validate and normalize BEFORE acquiring the lock so invalid requests
+  // never slow down or block valid candidates during burst traffic.
+  const requestId = sanitizeRequestId(data.requestId);
+  const candidateName = toTitleCase(String(data.candidateName || "").replace(/\s+/g, " ").trim());
+  const fatherName = toTitleCase(String(data.fatherName || "").replace(/\s+/g, " ").trim());
+  const dob = String(data.dob || "").trim();
+  const gender = String(data.gender || "").trim();
+  const category = String(data.category || "").trim();
+  const aadhaar = String(data.aadhaar || "").trim();
+  const mobile = normalizeMobile(data.mobile);
+  const email = String(data.email || "").trim();
+  const address = String(data.address || "").trim();
+  const state = String(data.state || "").trim();
+  const district = state === "Haryana" ? String(data.district || "").trim() : "";
+  const qualification = String(data.qualification || "").trim();
+  const streamTrade = String(data.streamTrade || "").trim();
+  const otherDetails = String(data.otherDetails || "").trim();
+  const rawInstitutionName = String(data.institutionName || "").trim();
+  const otherInstitutionName = String(data.otherInstitutionName || "").trim();
+  const passoutYear = String(data.passoutYear || "").trim();
+  const experienceStatus = String(data.experienceStatus || "").trim();
+  const experienceYears = experienceStatus === "Experienced" ? String(data.experienceYears || "").trim() : "";
+  const todayISO = getTodayISO();
+
+  if (candidateName.length < 2) return jsonResponse({ status: "error", message: "Please enter a valid name with at least 2 characters." });
+  if (fatherName.length < 2) return jsonResponse({ status: "error", message: "Please enter a valid father's name (at least 2 characters)." });
+  if (!isValidISODate(dob) || dob > todayISO) return jsonResponse({ status: "error", message: "Please select a valid date of birth. Future dates are not allowed." });
+  if (calculateAgeYears(dob, todayISO) < 14) return jsonResponse({ status: "error", message: "Minimum age not qualified (minimum 14 years required)." });
+  if (ALLOWED_GENDER.indexOf(gender) === -1) return jsonResponse({ status: "error", message: "Please select a valid gender." });
+  if (ALLOWED_CATEGORY.indexOf(category) === -1) return jsonResponse({ status: "error", message: "Please select your category." });
+  if (AADHAAR_REQUIRED && !aadhaar) return jsonResponse({ status: "error", message: "Please enter your 12-digit Aadhaar number." });
+  if (aadhaar !== "" && (!/^\d{12}$/.test(aadhaar) || !validateVerhoeff(aadhaar))) return jsonResponse({ status: "error", message: "Invalid Aadhaar number. Please check all 12 digits." });
+  if (!isValidMobile(mobile)) return jsonResponse({ status: "error", message: "Wrong mobile number." });
+  if (!email || !isValidEmail(email)) return jsonResponse({ status: "error", message: "Wrong email ID." });
+  if (!address) return jsonResponse({ status: "error", message: "Please enter your full address." });
+  if (ALLOWED_STATES.indexOf(state) === -1) return jsonResponse({ status: "error", message: "Please select your state." });
+  if (state === "Haryana" && HARYANA_DISTRICTS.indexOf(district) === -1) return jsonResponse({ status: "error", message: "Please select your district." });
+
+  const allowedStreams = ALLOWED_QUALIFICATION_OPTIONS[qualification];
+  if (!allowedStreams) return jsonResponse({ status: "error", message: "Please select a valid qualification." });
+  if (!streamTrade || allowedStreams.indexOf(streamTrade) === -1) return jsonResponse({ status: "error", message: "Please select a valid stream / trade / degree." });
+  if (streamTrade === "Other" && !otherDetails) return jsonResponse({ status: "error", message: "Please specify other details." });
+  let institutionName = rawInstitutionName;
+  if (qualification === "ITI") {
+    if (ITI_NAME_OPTIONS.indexOf(rawInstitutionName) === -1) return jsonResponse({ status: "error", message: "Please select your ITI name." });
+    if (rawInstitutionName === "Other") {
+      if (otherInstitutionName.length < 2) return jsonResponse({ status: "error", message: "Please enter your ITI name." });
+      institutionName = otherInstitutionName;
+    }
+  } else if (rawInstitutionName.length < 2) {
+    return jsonResponse({ status: "error", message: "Please enter your school / institute name." });
+  }
+
+  const yearNum = parseInt(passoutYear, 10);
+  if (!/^\d{4}$/.test(passoutYear) || isNaN(yearNum) || yearNum < 2000 || yearNum > 2026) return jsonResponse({ status: "error", message: "Please select a valid passout year." });
+  if (ALLOWED_EXPERIENCE_STATUS.indexOf(experienceStatus) === -1) return jsonResponse({ status: "error", message: "Please select your experience status." });
+  if (experienceStatus === "Experienced" && ALLOWED_EXPERIENCE_YEARS.indexOf(experienceYears) === -1) return jsonResponse({ status: "error", message: "Please select your years of experience." });
+
+  // Fast-path idempotency check: if this exact retry already completed,
+  // return the original Registration ID without acquiring the write lock.
+  const cache = getScriptCacheSafe();
+  const earlyCached = getCachedSubmission(cache, requestId);
+  if (earlyCached) {
+    return jsonResponse({
+      status: "success",
+      registrationId: earlyCached.registrationId,
+      serialNo: earlyCached.serialNo,
+      submittedAt: earlyCached.submittedAt,
+      deduplicated: true,
+      message: "Registration Successful!"
+    });
+  }
+
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) {
+  if (!lock.tryLock(LOCK_WAIT_MS)) {
     return jsonResponse({
       status: "error",
       busy: true,
@@ -293,67 +426,32 @@ function doPost(e) {
   }
 
   try {
-    const candidateName = toTitleCase(String(data.candidateName || "").replace(/\s+/g, " ").trim());
-    const fatherName = toTitleCase(String(data.fatherName || "").replace(/\s+/g, " ").trim());
-    const dob = String(data.dob || "").trim();
-    const gender = String(data.gender || "").trim();
-    const category = String(data.category || "").trim();
-    const aadhaar = String(data.aadhaar || "").trim();
-    const mobile = normalizeMobile(data.mobile);
-    const email = String(data.email || "").trim();
-    const address = String(data.address || "").trim();
-    const state = String(data.state || "").trim();
-    const district = state === "Haryana" ? String(data.district || "").trim() : "";
-    const qualification = String(data.qualification || "").trim();
-    const streamTrade = String(data.streamTrade || "").trim();
-    const otherDetails = String(data.otherDetails || "").trim();
-    const rawInstitutionName = String(data.institutionName || "").trim();
-    const otherInstitutionName = String(data.otherInstitutionName || "").trim();
-    const passoutYear = String(data.passoutYear || "").trim();
-    const experienceStatus = String(data.experienceStatus || "").trim();
-    const experienceYears = experienceStatus === "Experienced" ? String(data.experienceYears || "").trim() : "";
-    const todayISO = getTodayISO();
-
-    if (candidateName.length < 2) return jsonResponse({ status: "error", message: "Please enter a valid name with at least 2 characters." });
-    if (fatherName.length < 2) return jsonResponse({ status: "error", message: "Please enter a valid father's name (at least 2 characters)." });
-    if (!isValidISODate(dob) || dob > todayISO) return jsonResponse({ status: "error", message: "Please select a valid date of birth. Future dates are not allowed." });
-    if (calculateAgeYears(dob, todayISO) < 14) return jsonResponse({ status: "error", message: "Minimum age not qualified (minimum 14 years required)." });
-    if (ALLOWED_GENDER.indexOf(gender) === -1) return jsonResponse({ status: "error", message: "Please select a valid gender." });
-    if (ALLOWED_CATEGORY.indexOf(category) === -1) return jsonResponse({ status: "error", message: "Please select your category." });
-    if (AADHAAR_REQUIRED && !aadhaar) return jsonResponse({ status: "error", message: "Please enter your 12-digit Aadhaar number." });
-    if (aadhaar !== "" && (!/^\d{12}$/.test(aadhaar) || !validateVerhoeff(aadhaar))) return jsonResponse({ status: "error", message: "Invalid Aadhaar number. Please check all 12 digits." });
-    if (!isValidMobile(mobile)) return jsonResponse({ status: "error", message: "Wrong mobile number." });
-    if (!email || !isValidEmail(email)) return jsonResponse({ status: "error", message: "Wrong email ID." });
-    if (!address) return jsonResponse({ status: "error", message: "Please enter your full address." });
-    if (ALLOWED_STATES.indexOf(state) === -1) return jsonResponse({ status: "error", message: "Please select your state." });
-    if (state === "Haryana" && HARYANA_DISTRICTS.indexOf(district) === -1) return jsonResponse({ status: "error", message: "Please select your district." });
-
-    const allowedStreams = ALLOWED_QUALIFICATION_OPTIONS[qualification];
-    if (!allowedStreams) return jsonResponse({ status: "error", message: "Please select a valid qualification." });
-    if (!streamTrade || allowedStreams.indexOf(streamTrade) === -1) return jsonResponse({ status: "error", message: "Please select a valid stream / trade / degree." });
-    if (streamTrade === "Other" && !otherDetails) return jsonResponse({ status: "error", message: "Please specify other details." });
-    let institutionName = rawInstitutionName;
-    if (qualification === "ITI") {
-      if (ITI_NAME_OPTIONS.indexOf(rawInstitutionName) === -1) return jsonResponse({ status: "error", message: "Please select your ITI name." });
-      if (rawInstitutionName === "Other") {
-        if (otherInstitutionName.length < 2) return jsonResponse({ status: "error", message: "Please enter your ITI name." });
-        institutionName = otherInstitutionName;
-      }
-    } else if (rawInstitutionName.length < 2) {
-      return jsonResponse({ status: "error", message: "Please enter your school / institute name." });
+    // Re-check open status and idempotency cache inside the lock to prevent races.
+    if (!isRegistrationOpen()) {
+      return jsonResponse({ status: "closed", message: REGISTRATION_CLOSED_MESSAGE });
     }
-
-    const yearNum = parseInt(passoutYear, 10);
-    if (!/^\d{4}$/.test(passoutYear) || isNaN(yearNum) || yearNum < 2000 || yearNum > 2026) return jsonResponse({ status: "error", message: "Please select a valid passout year." });
-    if (ALLOWED_EXPERIENCE_STATUS.indexOf(experienceStatus) === -1) return jsonResponse({ status: "error", message: "Please select your experience status." });
-    if (experienceStatus === "Experienced" && ALLOWED_EXPERIENCE_YEARS.indexOf(experienceYears) === -1) return jsonResponse({ status: "error", message: "Please select your years of experience." });
+    const lockedCached = getCachedSubmission(cache, requestId);
+    if (lockedCached) {
+      return jsonResponse({
+        status: "success",
+        registrationId: lockedCached.registrationId,
+        serialNo: lockedCached.serialNo,
+        submittedAt: lockedCached.submittedAt,
+        deduplicated: true,
+        message: "Registration Successful!"
+      });
+    }
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let sheet = ss.getSheetByName(SHEET_NAME);
-    if (!sheet || sheet.getLastRow() === 0) { setupSheet(); sheet = ss.getSheetByName(SHEET_NAME); }
+    let lastRow = sheet ? sheet.getLastRow() : 0;
+    if (!sheet || lastRow === 0) {
+      setupSheet();
+      sheet = ss.getSheetByName(SHEET_NAME);
+      lastRow = 1;
+    }
 
     const nowISO = new Date().toISOString();
-    const lastRow = sheet.getLastRow();
     const serialNo = lastRow;
     const registrationId = formatRegId(getNextRegNumber(sheet, lastRow));
 
@@ -366,6 +464,16 @@ function doPost(e) {
     ];
 
     sheet.getRange(lastRow + 1, 1, 1, SHEET_HEADERS.length).setValues([newRow]);
+    // Flush BEFORE releasing the lock so the next request's getLastRow() always
+    // sees this row and never overwrites it during burst traffic.
+    SpreadsheetApp.flush();
+
+    putCachedSubmission(cache, requestId, {
+      registrationId: registrationId,
+      serialNo: serialNo,
+      submittedAt: nowISO
+    });
+
     return jsonResponse({
       status: "success",
       registrationId: registrationId,
@@ -374,7 +482,11 @@ function doPost(e) {
       message: "Registration Successful!"
     });
   } catch (err) {
-    return jsonResponse({ status: "error", message: "A server error occurred. Please try again shortly." });
+    return jsonResponse({
+      status: "error",
+      busy: true,
+      message: "Server is busy, please try again in a few seconds."
+    });
   } finally {
     lock.releaseLock();
   }

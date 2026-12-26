@@ -20,18 +20,24 @@ import {
   VERHOEFF_P,
   buildSubmissionPayload,
   calculateAgeYears,
+  computeRetryDelayMs,
+  computeSubmissionFingerprint,
   createEmptyDemoStore,
   createEmptyFormData,
+  formatRegistrationId,
+  generateRequestId,
   getGenderLabel,
   getLiveFieldFeedback,
   getQualificationLabel,
   getStreamLabel,
+  isRetryableHttpStatus,
   isValidISODate,
   isValidScriptUrl,
   mapApiResponseToSubmissionResult,
   normalizeMobile,
   processRegistrationInStore,
   sanitizeForSheet,
+  shouldRetryApiResponse,
   toTitleCase,
   validateFormData,
   validateVerhoeff,
@@ -625,4 +631,277 @@ test('EVENT_CONFIG supports switching events cleanly with title sizing and docum
   assert.equal(closedMapped.status, 'closed');
   assert.equal(closedMapped.message, 'Event ended.');
 });
+
+test('Retry, backoff, idempotency fingerprint, and 5-digit ID helpers behave accurately', () => {
+  // ID formatting never wraps past 9999
+  assert.equal(formatRegistrationId(1), 'R0001');
+  assert.equal(formatRegistrationId(9999), 'R9999');
+  assert.equal(formatRegistrationId(10000), 'R10000');
+  assert.equal(formatRegistrationId(12345), 'R12345');
+
+  // Unique request IDs match Code.gs sanitizer constraints
+  const idA = generateRequestId();
+  const idB = generateRequestId();
+  assert.notEqual(idA, idB);
+  assert.match(idA, /^[A-Za-z0-9_-]{8,80}$/);
+  assert.match(idB, /^[A-Za-z0-9_-]{8,80}$/);
+
+  // Fingerprint ignores requestId and website honeypot, and detects real edits
+  const basePayload = { candidateName: 'Amit', mobile: '9876543210', qualification: 'ITI' };
+  assert.equal(
+    computeSubmissionFingerprint({ ...basePayload, requestId: 'req-1', website: '' }),
+    computeSubmissionFingerprint({ ...basePayload, requestId: 'req-2', website: 'bot' }),
+  );
+  assert.notEqual(
+    computeSubmissionFingerprint(basePayload),
+    computeSubmissionFingerprint({ ...basePayload, mobile: '9876543211' }),
+  );
+
+  // Exponential backoff with jitter prevents thundering-herd spikes
+  assert.equal(computeRetryDelayMs(1, () => 0), 1500);
+  assert.equal(computeRetryDelayMs(1, () => 1), 2500);
+  assert.equal(computeRetryDelayMs(2, () => 0), 3000);
+  assert.equal(computeRetryDelayMs(2, () => 1), 4500);
+  assert.equal(computeRetryDelayMs(3, () => 0), 6000);
+  assert.equal(computeRetryDelayMs(3, () => 1), 8000);
+
+  // Only transient HTTP errors and busy flags are retryable
+  assert.equal(isRetryableHttpStatus(408), true);
+  assert.equal(isRetryableHttpStatus(429), true);
+  assert.equal(isRetryableHttpStatus(500), true);
+  assert.equal(isRetryableHttpStatus(503), true);
+  assert.equal(isRetryableHttpStatus(400), false);
+  assert.equal(isRetryableHttpStatus(403), false);
+  assert.equal(isRetryableHttpStatus(404), false);
+
+  assert.equal(shouldRetryApiResponse({ status: 'error', busy: true }), true);
+  assert.equal(shouldRetryApiResponse({ status: 'error', busy: false }), false);
+  assert.equal(shouldRetryApiResponse({ status: 'closed' }), false);
+  assert.equal(shouldRetryApiResponse({ status: 'success', registrationId: 'R0001' }), false);
+});
+
+test('Code.gs VM simulation handles 1,000 append-only submissions, retries, cache outages, lock contention, and flush-before-unlock', () => {
+  const gs = fs.readFileSync('src/deliverables/Code.gs', 'utf8');
+  const rows: string[][] = [];
+  const propsMap = new Map<string, string>();
+  const cacheMap = new Map<string, string>();
+  let lockHeld = false;
+  let lockAttempts = 0;
+  let lockBusyMode = false;
+  let cacheFailMode = false;
+  let flushCallsWhileLocked = 0;
+  let totalFlushCalls = 0;
+  let pendingRowBuffer: { row: number; values: string[][] } | null = null;
+
+  const mockSheet = {
+    getLastRow: () => rows.length,
+    getMaxRows: () => Math.max(1000, rows.length + 10),
+    insertSheet: () => mockSheet,
+    setFrozenRows: () => {},
+    getRange: (row: number, col: number, numRows: number, numCols: number) => ({
+      setValues: (vals: string[][]) => {
+        if (row === 1 && numRows === 1 && rows.length === 0) {
+          rows[0] = vals[0].slice();
+        } else {
+          // Simulate Sheets buffering until flush()
+          pendingRowBuffer = { row, values: vals.map((r) => r.slice()) };
+        }
+      },
+      getValues: () => {
+        const out: string[][] = [];
+        for (let i = 0; i < numRows; i++) {
+          const r = rows[row - 1 + i] || [];
+          out.push(r.slice(col - 1, col - 1 + numCols));
+        }
+        return out;
+      },
+      setFontWeight: function () { return this; },
+      setBackground: function () { return this; },
+      setFontColor: function () { return this; },
+      setNumberFormat: function () { return this; },
+    }),
+  };
+
+  const sandbox = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Object,
+    String,
+    Number,
+    Array,
+    RegExp,
+    parseInt,
+    isNaN,
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: (name: string) => (name === 'Sheet1' ? mockSheet : null),
+        insertSheet: () => mockSheet,
+      }),
+      flush: () => {
+        totalFlushCalls++;
+        if (lockHeld) flushCallsWhileLocked++;
+        if (pendingRowBuffer) {
+          rows[pendingRowBuffer.row - 1] = pendingRowBuffer.values[0];
+          pendingRowBuffer = null;
+        }
+      },
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k: string) => propsMap.get(k) ?? null,
+        setProperty: (k: string, v: string) => { propsMap.set(k, v); },
+      }),
+    },
+    CacheService: {
+      getScriptCache: () => {
+        if (cacheFailMode) throw new Error('Cache outage');
+        return {
+          get: (k: string) => cacheMap.get(k) ?? null,
+          put: (k: string, v: string) => { cacheMap.set(k, v); },
+        };
+      },
+    },
+    LockService: {
+      getScriptLock: () => ({
+        tryLock: () => {
+          lockAttempts++;
+          if (lockBusyMode) return false;
+          lockHeld = true;
+          return true;
+        },
+        releaseLock: () => {
+          lockHeld = false;
+        },
+      }),
+    },
+    ContentService: {
+      MimeType: { JSON: 'JSON', TEXT: 'TEXT' },
+      createTextOutput: (text: string) => ({
+        text,
+        setMimeType: function () { return this; },
+        getContent: function () { return text; },
+      }),
+    },
+    Session: { getScriptTimeZone: () => 'Asia/Kolkata' },
+    Utilities: { formatDate: () => '2026-12-25' },
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(gs, sandbox);
+
+  const post = (parameter: Record<string, string>) => {
+    const out = (sandbox as unknown as { doPost: (e: { parameter: Record<string, string> }) => { getContent: () => string } }).doPost({ parameter });
+    return JSON.parse(out.getContent()) as {
+      status: string;
+      registrationId?: string;
+      serialNo?: number;
+      busy?: boolean;
+      deduplicated?: boolean;
+      message?: string;
+    };
+  };
+
+  const baseParam = {
+    candidateName: 'Amit Sharma',
+    fatherName: 'Rajesh Sharma',
+    dob: '2004-05-15',
+    gender: 'Male',
+    category: 'General',
+    aadhaar: '',
+    mobile: '9876543210',
+    email: 'amit@example.com',
+    address: 'Street 1, Hansi',
+    state: 'Haryana',
+    district: 'Hansi',
+    qualification: 'ITI',
+    streamTrade: 'Electrician',
+    otherDetails: '',
+    institutionName: 'Govt. ITI Hansi',
+    otherInstitutionName: '',
+    passoutYear: '2024',
+    experienceStatus: 'Fresher',
+    experienceYears: '',
+    website: '',
+  };
+
+  // 1. Invalid submission is rejected BEFORE acquiring the lock
+  const lockBeforeInvalid = lockAttempts;
+  const badRes = post({ ...baseParam, mobile: '12345', requestId: 'bad-req-0001' });
+  assert.equal(badRes.status, 'error');
+  assert.equal(lockAttempts, lockBeforeInvalid, 'Invalid request must not acquire script lock');
+
+  // 2. First valid submission writes R0001 and flushes INSIDE the lock
+  const r1 = post({ ...baseParam, requestId: 'req-candidate-0001' });
+  assert.equal(r1.status, 'success');
+  assert.equal(r1.registrationId, 'R0001');
+  assert.equal(r1.serialNo, 1);
+  assert.equal(flushCallsWhileLocked, 1);
+  assert.equal(rows.length, 2); // header + 1 row
+
+  // 3. Accidental double-submit / retry with SAME requestId returns R0001 without adding a row
+  const r1Retry = post({ ...baseParam, requestId: 'req-candidate-0001' });
+  assert.equal(r1Retry.status, 'success');
+  assert.equal(r1Retry.registrationId, 'R0001');
+  assert.equal(r1Retry.deduplicated, true);
+  assert.equal(rows.length, 2);
+
+  // 4. Same mobile number with DIFFERENT requestId strictly appends as R0002
+  const r2 = post({ ...baseParam, requestId: 'req-candidate-0002' });
+  assert.equal(r2.status, 'success');
+  assert.equal(r2.registrationId, 'R0002');
+  assert.equal(r2.serialNo, 2);
+  assert.equal(rows.length, 3);
+
+  // 5. Simulate CacheService outage — submission still succeeds cleanly
+  cacheFailMode = true;
+  const r3 = post({ ...baseParam, requestId: 'req-candidate-0003' });
+  assert.equal(r3.status, 'success');
+  assert.equal(r3.registrationId, 'R0003');
+  cacheFailMode = false;
+
+  // 6. Simulate lock busy — returns busy: true so client retries with backoff
+  lockBusyMode = true;
+  const busyRes = post({ ...baseParam, requestId: 'req-candidate-0004' });
+  assert.equal(busyRes.status, 'error');
+  assert.equal(busyRes.busy, true);
+  lockBusyMode = false;
+
+  // 7. Run to 1,000 total unique candidate rows (997 more), mixing duplicate retries
+  const seenIds = new Set<string>(['R0001', 'R0002', 'R0003']);
+  for (let i = 4; i <= 1000; i++) {
+    const reqId = `burst-req-${String(i).padStart(4, '0')}`;
+    const res = post({ ...baseParam, requestId: reqId });
+    assert.equal(res.status, 'success');
+    assert.ok(res.registrationId);
+    assert.equal(seenIds.has(res.registrationId!), false, `Duplicate ID generated: ${res.registrationId}`);
+    seenIds.add(res.registrationId!);
+
+    // Every 25th submission, simulate a timeout-triggered duplicate retry
+    if (i % 25 === 0) {
+      const retry = post({ ...baseParam, requestId: reqId });
+      assert.equal(retry.status, 'success');
+      assert.equal(retry.registrationId, res.registrationId);
+      assert.equal(retry.deduplicated, true);
+    }
+  }
+  assert.equal(seenIds.size, 1000);
+  assert.equal(rows.length, 1001); // 1 header + 1,000 rows
+  assert.equal(seenIds.has('R1000'), true);
+  assert.equal(flushCallsWhileLocked, totalFlushCalls);
+
+  // 8. formatRegId stays collision-free past 9999
+  const fmt = (sandbox as unknown as { formatRegId: (n: number) => string }).formatRegId;
+  assert.equal(fmt(9999), 'R9999');
+  assert.equal(fmt(10000), 'R10000');
+
+  // 9. closeRegistration / openRegistration update cache instantly
+  (sandbox as unknown as { closeRegistration: () => void }).closeRegistration();
+  assert.equal(post({ ...baseParam, requestId: 'after-close-0001' }).status, 'closed');
+  assert.equal(rows.length, 1001);
+  (sandbox as unknown as { openRegistration: () => void }).openRegistration();
+  assert.equal(post({ ...baseParam, requestId: 'after-open-0001' }).registrationId, 'R1001');
+});
+
 

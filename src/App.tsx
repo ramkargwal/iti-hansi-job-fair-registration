@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ConfirmationSlip } from './components/ConfirmationSlip';
 import { RegistrationClosed } from './components/RegistrationClosed';
 import { RegistrationForm } from './components/RegistrationForm';
@@ -8,19 +8,77 @@ import {
   FormErrors,
   FormFieldKey,
   LiveValidatedFieldKey,
+  MAX_SUBMIT_RETRIES,
   QualificationKey,
+  REQUEST_TIMEOUT_MS,
   RegistrationFormData,
+  STATUS_CHECK_TIMEOUT_MS,
   SubmissionResult,
   buildSubmissionPayload,
+  computeRetryDelayMs,
+  computeSubmissionFingerprint,
   createEmptyFormData,
+  generateRequestId,
   getLiveFieldFeedback,
+  isRetryableHttpStatus,
   isValidScriptUrl,
   mapApiResponseToSubmissionResult,
+  shouldRetryApiResponse,
   toTitleCase,
   validateFormData,
 } from './utils/registrationLogic';
 
 const LIVE_FIELDS: LiveValidatedFieldKey[] = ['dob', 'aadhaar', 'mobile', 'email'];
+const PENDING_REQUEST_STORAGE_KEY = 'jobfair_pending_request_v1';
+
+interface PendingRequestRecord {
+  fingerprint: string;
+  requestId: string;
+}
+
+function loadPendingRequest(): PendingRequestRecord | null {
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_REQUEST_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingRequestRecord>;
+    if (typeof parsed.fingerprint === 'string' && typeof parsed.requestId === 'string' && parsed.requestId) {
+      return { fingerprint: parsed.fingerprint, requestId: parsed.requestId };
+    }
+  } catch {
+    // Ignore storage access errors in private/restricted browsers.
+  }
+  return null;
+}
+
+function savePendingRequest(record: PendingRequestRecord): void {
+  try {
+    window.sessionStorage.setItem(PENDING_REQUEST_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // Ignore storage access errors.
+  }
+}
+
+function clearPendingRequestStorage(): void {
+  try {
+    window.sessionStorage.removeItem(PENDING_REQUEST_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors.
+  }
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timerId = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timerId);
+  }
+}
 
 const SCRIPT_URL = String(import.meta.env.VITE_SCRIPT_URL || EVENT_CONFIG.scriptUrl).trim();
 
@@ -59,30 +117,33 @@ async function sendToAppsScriptWithRetry(
   params: URLSearchParams,
   onStatusLabel: (label: string) => void,
 ): Promise<AppsScriptApiResponse> {
-  for (let attempt = 0; attempt <= 2; attempt++) {
+  for (let attempt = 0; attempt <= MAX_SUBMIT_RETRIES; attempt++) {
     if (attempt === 0) {
       onStatusLabel('Submitting...');
     } else {
-      onStatusLabel(`Server is busy, retrying... (${attempt}/2)`);
-      await wait(2000);
+      onStatusLabel(`Server is busy, retrying... (${attempt}/${MAX_SUBMIT_RETRIES})`);
+      await wait(computeRetryDelayMs(attempt));
     }
 
     try {
-      const res = await fetch(url, { method: 'POST', body: params });
+      const res = await fetchWithTimeout(url, { method: 'POST', body: params }, REQUEST_TIMEOUT_MS);
       if (!res.ok) {
-        if (attempt < 2) continue;
+        if (isRetryableHttpStatus(res.status) && attempt < MAX_SUBMIT_RETRIES) continue;
         throw new Error(`Server returned HTTP ${res.status}`);
       }
       const data = (await res.json()) as AppsScriptApiResponse;
-      if (data && data.busy === true && attempt < 2) {
+      if (shouldRetryApiResponse(data) && attempt < MAX_SUBMIT_RETRIES) {
         continue;
       }
       return data;
     } catch (err) {
-      if (attempt < 2) {
-        continue;
+      const isPermanentHttpError =
+        err instanceof Error &&
+        /^Server returned HTTP (\d+)$/.test(err.message) &&
+        !isRetryableHttpStatus(Number(err.message.match(/(\d+)$/)?.[1]));
+      if (isPermanentHttpError || attempt >= MAX_SUBMIT_RETRIES) {
+        throw err;
       }
-      throw err;
     }
   }
   throw new Error('Unable to reach server');
@@ -98,6 +159,8 @@ export default function App() {
   const [slipResult, setSlipResult] = useState<SubmissionResult | null>(null);
   const [isOpen, setIsOpen] = useState<boolean>(EVENT_CONFIG.registrationOpen);
   const [closedMessage, setClosedMessage] = useState<string>(EVENT_CONFIG.registrationClosedMessage);
+  const submittingRef = useRef(false);
+  const pendingRequestRef = useRef<PendingRequestRecord | null>(null);
   const longTitle = isLongEventTitle(EVENT_CONFIG.eventName);
 
   useEffect(() => {
@@ -113,8 +176,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    pendingRequestRef.current = loadPendingRequest();
+  }, []);
+
+  useEffect(() => {
     if (!EVENT_CONFIG.registrationOpen || !isValidScriptUrl(SCRIPT_URL)) return;
     const controller = new AbortController();
+    const timerId = window.setTimeout(() => controller.abort(), STATUS_CHECK_TIMEOUT_MS);
     fetch(`${SCRIPT_URL}?action=status`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { registrationOpen?: boolean; message?: string } | null) => {
@@ -125,8 +193,12 @@ export default function App() {
       })
       .catch(() => {
         // Older Apps Script deployments return plain text or offline users stay unaffected.
-      });
-    return () => controller.abort();
+      })
+      .finally(() => window.clearTimeout(timerId));
+    return () => {
+      window.clearTimeout(timerId);
+      controller.abort();
+    };
   }, []);
 
   const clearErrorKeys = (keys: FormFieldKey[]) => {
@@ -239,6 +311,9 @@ export default function App() {
   };
 
   const handleSubmit = async (focusField: (field: FormFieldKey) => void) => {
+    // Synchronous guard prevents rapid double-taps before React disables the button.
+    if (submittingRef.current) return;
+
     if (!isValidScriptUrl(SCRIPT_URL)) {
       setBannerError(
         'Warning: This form is not connected to the server yet. Please ask the administrator to configure SCRIPT_URL.',
@@ -262,11 +337,23 @@ export default function App() {
     }
 
     const payload = buildSubmissionPayload(formData);
+    const fingerprint = computeSubmissionFingerprint(payload);
+    const currentPending = pendingRequestRef.current;
+    const requestId =
+      currentPending && currentPending.fingerprint === fingerprint
+        ? currentPending.requestId
+        : generateRequestId();
+    const pendingRecord = { fingerprint, requestId };
+    pendingRequestRef.current = pendingRecord;
+    savePendingRequest(pendingRecord);
+
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(payload)) {
       params.append(key, value);
     }
+    params.append('requestId', requestId);
 
+    submittingRef.current = true;
     setErrors({});
     setBannerError('');
     setSubmitting(true);
@@ -277,6 +364,8 @@ export default function App() {
       const result = mapApiResponseToSubmissionResult(apiResponse || {}, payload);
 
       if (result.status === 'closed') {
+        pendingRequestRef.current = null;
+        clearPendingRequestStorage();
         setIsOpen(false);
         setClosedMessage(result.message);
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -284,23 +373,39 @@ export default function App() {
       }
 
       if (result.status === 'error') {
-        setBannerError(result.message);
+        if (!result.busy) {
+          pendingRequestRef.current = null;
+          clearPendingRequestStorage();
+        }
+        setBannerError(
+          result.busy
+            ? 'The server is very busy right now. Your details are still here — please tap Submit again to retry safely without creating a duplicate.'
+            : result.message,
+        );
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
 
+      pendingRequestRef.current = null;
+      clearPendingRequestStorage();
       setSlipResult(result);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
-      setBannerError('Unable to reach the server. Please check your connection and try again.');
+      setBannerError(
+        'Connection timed out or the server is busy. Your details are still here — please tap Submit again to retry safely without creating a duplicate.',
+      );
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
       setSubmitLabel('Submitting...');
     }
   };
 
   const handleNewForm = () => {
+    submittingRef.current = false;
+    pendingRequestRef.current = null;
+    clearPendingRequestStorage();
     setFormData(createEmptyFormData());
     setErrors({});
     setTouched({});
