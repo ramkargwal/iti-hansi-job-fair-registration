@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { EVENT_CONFIG, formatEventDocumentTitle, isLongEventTitle } from '../eventConfig';
+import { buildSlipFilename } from './slipImage';
 import {
   DEFAULT_SCRIPT_URL,
   EXPERIENCE_STATUS_OPTIONS,
@@ -457,6 +458,9 @@ test('Deliverable standalone-index.html and Code.gs parse cleanly with zero dupl
   const html = fs.readFileSync('src/deliverables/standalone-index.html', 'utf8');
   assert.ok(html.includes('कृपया प्रतीक्षा करें...'));
   assert.ok(html.includes('कृपया आप रजिस्ट्रेशन आईडी को नोट कर लें और इस पेज का स्क्रीनशॉट ले लें।'));
+  assert.ok(html.includes('id="downloadSlipBtn"'));
+  assert.ok(html.includes('id="downloadNotice"'));
+  assert.ok(html.includes('Downloads या Gallery में चेक करें'));
   assert.ok(!html.includes('duplicateModal'));
   assert.ok(!html.includes('confirmUpdate'));
   assert.ok(!html.includes('status === "duplicate"'));
@@ -903,6 +907,16 @@ test('Code.gs VM simulation handles 1,000 append-only submissions, retries, cach
   assert.equal(rows.length, 1001);
   (sandbox as unknown as { openRegistration: () => void }).openRegistration();
   assert.equal(post({ ...baseParam, requestId: 'after-open-0001' }).registrationId, 'R1001');
+});
+
+test('buildSlipFilename creates safe, readable PNG filenames for any event name', () => {
+  assert.equal(buildSlipFilename('R0001', 'Mega Job Fair'), 'Mega-Job-Fair-R0001.png');
+  assert.equal(
+    buildSlipFilename('R1234', 'Pradhan Mantri National Apprenticeship Mela'),
+    'Pradhan-Mantri-National-Apprenticeship-Mela-R1234.png',
+  );
+  assert.equal(buildSlipFilename('R0005', '  !!!  '), 'Registration-Slip-R0005.png');
+  assert.equal(buildSlipFilename('', 'Job Fair'), 'Job-Fair-SLIP.png');
 });
 
 

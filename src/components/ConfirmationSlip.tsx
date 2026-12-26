@@ -1,4 +1,8 @@
+import { useState } from 'react';
+import { Download } from 'lucide-react';
+import { EVENT_CONFIG } from '../eventConfig';
 import { SubmissionResult } from '../utils/registrationLogic';
+import { downloadRegistrationSlipPng } from '../utils/slipImage';
 
 interface ConfirmationSlipProps {
   result: SubmissionResult;
@@ -6,6 +10,12 @@ interface ConfirmationSlipProps {
 }
 
 export function ConfirmationSlip({ result, onNewForm }: ConfirmationSlipProps) {
+  const [downloading, setDownloading] = useState(false);
+  const [downloadNotice, setDownloadNotice] = useState<{
+    tone: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
   const bannerClasses =
     result.status === 'success'
       ? 'bg-[#ecfdf5] border-[#15803d] text-[#14532d]'
@@ -19,6 +29,31 @@ export function ConfirmationSlip({ result, onNewForm }: ConfirmationSlipProps) {
       : result.status === 'updated'
         ? 'Your details have been updated — your existing Registration ID remains the same.'
         : 'Updates are closed — your existing Registration ID is shown below.';
+
+  const handleDownloadSlip = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      await downloadRegistrationSlipPng({
+        instituteName: EVENT_CONFIG.instituteName,
+        eventName: EVENT_CONFIG.eventName,
+        eventDate: EVENT_CONFIG.eventDate,
+        registrationId: result.registrationId || '',
+        status: result.status,
+      });
+      setDownloadNotice({
+        tone: 'success',
+        message: 'स्लिप डाउनलोड हो गई है — कृपया अपने फ़ोन के Downloads या Gallery में चेक करें।',
+      });
+    } catch {
+      setDownloadNotice({
+        tone: 'error',
+        message: 'स्लिप डाउनलोड नहीं हो सकी — कृपया इस पेज का स्क्रीनशॉट ले लें।',
+      });
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <section
@@ -48,10 +83,12 @@ export function ConfirmationSlip({ result, onNewForm }: ConfirmationSlipProps) {
       <div className="no-print grid grid-cols-1 gap-3 sm:grid-cols-2">
         <button
           type="button"
-          onClick={() => window.print()}
-          className="min-h-[48px] w-full cursor-pointer rounded-lg bg-[#0b4f8a] px-4 py-3 text-base font-bold text-white transition hover:bg-[#083b68]"
+          onClick={handleDownloadSlip}
+          disabled={downloading}
+          className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0b4f8a] px-4 py-3 text-base font-bold text-white transition hover:bg-[#083b68] disabled:cursor-not-allowed disabled:opacity-75"
         >
-          Print / Save
+          <Download className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+          <span>{downloading ? 'कृपया प्रतीक्षा करें...' : 'Download Slip'}</span>
         </button>
         <button
           type="button"
@@ -61,6 +98,21 @@ export function ConfirmationSlip({ result, onNewForm }: ConfirmationSlipProps) {
           Fill New Form
         </button>
       </div>
+
+      {downloadNotice && (
+        <p
+          role="status"
+          aria-live="polite"
+          data-testid="download-notice"
+          className={`no-print mt-3 mb-0 rounded-lg border px-3.5 py-2.5 text-center text-[14px] font-medium leading-relaxed ${
+            downloadNotice.tone === 'success'
+              ? 'border-[#15803d]/35 bg-[#ecfdf5] text-[#14532d]'
+              : 'border-[#b45309]/40 bg-[#fffbeb] text-[#78350f]'
+          }`}
+        >
+          {downloadNotice.message}
+        </p>
+      )}
     </section>
   );
 }
