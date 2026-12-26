@@ -166,6 +166,7 @@
       border: 1px solid rgba(21,128,61,.35); background: var(--success-bg); color: var(--success-text);
     }
     .download-notice.is-error { border-color: rgba(180,83,9,.4); background: var(--locked-bg); color: var(--locked-text); }
+    .single-reg-note { margin: 14px 0 0; text-align: center; font-size: 14px; font-weight: 600; line-height: 1.55; color: var(--muted); }
     .btn-icon { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
     .slip-actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
     .closed-card { padding: 40px 24px; text-align: center; }
@@ -397,6 +398,7 @@
         <button type="button" id="newFormBtn" class="btn-secondary">Fill New Form</button>
       </div>
       <p id="downloadNotice" class="download-notice hidden no-print" role="status" aria-live="polite"></p>
+      <p class="single-reg-note no-print">कृपया एक ही बार रजिस्ट्रेशन करें।</p>
     </section>
     <section id="registrationClosedCard" class="card closed-card hidden" aria-live="polite">
       <div class="closed-icon" aria-hidden="true">

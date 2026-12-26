@@ -114,6 +114,13 @@ export function ConfirmationSlip({ result, onNewForm }: ConfirmationSlipProps) {
           {downloadNotice.message}
         </p>
       )}
+
+      <p
+        data-testid="single-registration-note"
+        className="no-print mt-3.5 mb-0 text-center text-[14px] font-semibold leading-relaxed text-[#4b6075]"
+      >
+        कृपया एक ही बार रजिस्ट्रेशन करें।
+      </p>
     </section>
   );
 }

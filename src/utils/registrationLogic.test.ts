@@ -458,6 +458,7 @@ test('Deliverable standalone-index.html and Code.gs parse cleanly with zero dupl
   const html = fs.readFileSync('src/deliverables/standalone-index.html', 'utf8');
   assert.ok(html.includes('कृपया प्रतीक्षा करें...'));
   assert.ok(html.includes('आगे की प्रक्रिया के लिए कृपया नीचे से अपनी रजिस्ट्रेशन स्लिप डाउनलोड कर लें।'));
+  assert.ok(html.includes('कृपया एक ही बार रजिस्ट्रेशन करें।'));
   assert.ok(html.includes('id="downloadSlipBtn"'));
   assert.ok(html.includes('id="downloadNotice"'));
   assert.ok(html.includes('Downloads या Gallery में चेक करें'));
