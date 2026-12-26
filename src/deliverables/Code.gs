@@ -19,7 +19,10 @@ const REQUEST_CACHE_PREFIX = "REQ_";
 const REQUEST_CACHE_TTL_SECONDS = 21600; // 6 hours (Apps Script max)
 const REG_OPEN_CACHE_KEY = "REG_OPEN_STATUS";
 const REG_OPEN_CACHE_TTL_SECONDS = 60;
-const LOCK_WAIT_MS = 20000;
+const LOCK_WAIT_MS = 9000;
+const INITIAL_SHEET_ROWS = 3000;
+const ROW_GROWTH_CHUNK = 500;
+const EVENT_TIMEZONE = "Asia/Kolkata";
 
 const SHEET_HEADERS = [
   "Serial_No",
@@ -113,12 +116,24 @@ const VERHOEFF_P = [
   [2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]
 ];
 
-// Run once to initialize headers and plain text columns.
+function applyPlainTextFormats(sheet, startRow, numRows) {
+  if (numRows <= 0) return;
+  sheet.getRange(startRow, 6, numRows, 1).setNumberFormat("@");  // F: DOB
+  sheet.getRange(startRow, 9, numRows, 1).setNumberFormat("@");  // I: Aadhaar_No
+  sheet.getRange(startRow, 10, numRows, 1).setNumberFormat("@"); // J: Mobile_No
+}
+
+// Run once to initialize headers, pre-create 3,000 rows, and set plain-text columns.
 // Never resets the LAST_REG_NO counter in PropertiesService.
 function setupSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = ss.getSheetByName(SHEET_NAME);
   if (!sheet) sheet = ss.insertSheet(SHEET_NAME);
+
+  const currentMaxRows = sheet.getMaxRows();
+  if (currentMaxRows < INITIAL_SHEET_ROWS) {
+    sheet.insertRowsAfter(currentMaxRows, INITIAL_SHEET_ROWS - currentMaxRows);
+  }
 
   sheet.getRange(1, 1, 1, SHEET_HEADERS.length).setValues([SHEET_HEADERS]);
   sheet.getRange(1, 1, 1, SHEET_HEADERS.length)
@@ -127,10 +142,7 @@ function setupSheet() {
     .setFontColor("#ffffff");
   sheet.setFrozenRows(1);
 
-  const maxRows = sheet.getMaxRows();
-  sheet.getRange(1, 6, maxRows, 1).setNumberFormat("@");  // F: DOB
-  sheet.getRange(1, 9, maxRows, 1).setNumberFormat("@");  // I: Aadhaar_No
-  sheet.getRange(1, 10, maxRows, 1).setNumberFormat("@"); // J: Mobile_No
+  applyPlainTextFormats(sheet, 1, sheet.getMaxRows());
 }
 
 // Optional: Run this manually ONLY if you want to restart IDs from R0001
@@ -281,21 +293,36 @@ function sanitizeForSheet(val) {
 
 function parsePayload(e) {
   const params = {};
-  if (e && e.parameter && Object.keys(e.parameter).length > 0) {
-    Object.keys(e.parameter).forEach(function (k) { params[k] = e.parameter[k]; });
-    return params;
+  if (e && e.parameter) {
+    Object.keys(e.parameter).forEach(function (k) {
+      params[k] = e.parameter[k];
+    });
   }
   if (e && e.postData && e.postData.contents) {
-    try {
-      const parsed = JSON.parse(e.postData.contents);
-      if (parsed && typeof parsed === "object") return parsed;
-    } catch (err) {}
+    const contentType = String(e.postData.type || "").toLowerCase();
+    const raw = String(e.postData.contents || "").trim();
+    if (contentType.indexOf("application/json") !== -1 || raw.charAt(0) === "{") {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          Object.keys(parsed).forEach(function (k) {
+            params[k] = parsed[k];
+          });
+        }
+      } catch (err) {
+        console.error("parsePayload JSON parse error: " + String(err));
+      }
+    }
   }
   return params;
 }
 
 function getTodayISO() {
-  return Utilities.formatDate(new Date(), Session.getScriptTimeZone() || "Asia/Kolkata", "yyyy-MM-dd");
+  return Utilities.formatDate(new Date(), EVENT_TIMEZONE, "yyyy-MM-dd");
+}
+
+function formatSubmittedAtIST(date) {
+  return Utilities.formatDate(date || new Date(), EVENT_TIMEZONE, "yyyy-MM-dd HH:mm:ss");
 }
 
 function formatRegId(num) {
@@ -303,13 +330,12 @@ function formatRegId(num) {
   return REG_PREFIX + (num < 10000 ? ("0000" + n).slice(-4) : n);
 }
 
-function getNextRegNumber(sheet, lastRow) {
-  const props = PropertiesService.getScriptProperties();
-
+// Computes the next registration number WITHOUT committing to PropertiesService.
+// Caller must persist LAST_REG_NO only AFTER the sheet write and flush() succeed.
+function computeNextRegNumber(sheet, lastRow, props) {
   // If the sheet has no candidate rows yet (fresh or cleared sheet),
   // automatically restart numbering from R0001.
   if (lastRow <= 1) {
-    props.setProperty("LAST_REG_NO", "1");
     return 1;
   }
 
@@ -329,9 +355,7 @@ function getNextRegNumber(sheet, lastRow) {
     }
   }
 
-  const nextNum = lastNum + 1;
-  props.setProperty("LAST_REG_NO", String(nextNum));
-  return nextNum;
+  return lastNum + 1;
 }
 
 function doPost(e) {
@@ -451,37 +475,56 @@ function doPost(e) {
       lastRow = 1;
     }
 
-    const nowISO = new Date().toISOString();
+    // Prevent Google Sheets 1,000-row "out of bounds" crash during bursts
+    const targetRow = lastRow + 1;
+    const maxRows = sheet.getMaxRows();
+    if (targetRow > maxRows) {
+      const rowsToAdd = Math.max(ROW_GROWTH_CHUNK, targetRow - maxRows);
+      sheet.insertRowsAfter(maxRows, rowsToAdd);
+      applyPlainTextFormats(sheet, maxRows + 1, rowsToAdd);
+    }
+
+    const props = PropertiesService.getScriptProperties();
+    const submittedAt = formatSubmittedAtIST(new Date());
     const serialNo = lastRow;
-    const registrationId = formatRegId(getNextRegNumber(sheet, lastRow));
+    const nextRegNum = computeNextRegNumber(sheet, lastRow, props);
+    const registrationId = formatRegId(nextRegNum);
 
     const newRow = [
-      serialNo, registrationId, nowISO, sanitizeForSheet(candidateName),
+      serialNo, registrationId, submittedAt, sanitizeForSheet(candidateName),
       sanitizeForSheet(fatherName), dob, gender, category, aadhaar, mobile,
       sanitizeForSheet(email), sanitizeForSheet(address), state, district,
       qualification, streamTrade, streamTrade === "Other" ? sanitizeForSheet(otherDetails) : "",
       sanitizeForSheet(institutionName), passoutYear, experienceStatus, experienceYears, "", "New"
     ];
 
-    sheet.getRange(lastRow + 1, 1, 1, SHEET_HEADERS.length).setValues([newRow]);
+    sheet.getRange(targetRow, 1, 1, SHEET_HEADERS.length).setValues([newRow]);
     // Flush BEFORE releasing the lock so the next request's getLastRow() always
     // sees this row and never overwrites it during burst traffic.
     SpreadsheetApp.flush();
 
+    // Persist LAST_REG_NO ONLY after sheet write + flush() succeed
+    // so a failed write never permanently skips a Registration ID.
+    props.setProperty("LAST_REG_NO", String(nextRegNum));
+
     putCachedSubmission(cache, requestId, {
       registrationId: registrationId,
       serialNo: serialNo,
-      submittedAt: nowISO
+      submittedAt: submittedAt
     });
 
     return jsonResponse({
       status: "success",
       registrationId: registrationId,
       serialNo: serialNo,
-      submittedAt: nowISO,
+      submittedAt: submittedAt,
       message: "Registration Successful!"
     });
   } catch (err) {
+    console.error(
+      "doPost error [requestId=" + (requestId || "none") + "]: " +
+      (err && err.stack ? err.stack : String(err))
+    );
     return jsonResponse({
       status: "error",
       busy: true,

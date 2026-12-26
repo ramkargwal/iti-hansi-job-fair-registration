@@ -685,26 +685,43 @@ test('Retry, backoff, idempotency fingerprint, and 5-digit ID helpers behave acc
   assert.equal(shouldRetryApiResponse({ status: 'success', registrationId: 'R0001' }), false);
 });
 
-test('Code.gs VM simulation handles 1,000 append-only submissions, retries, cache outages, lock contention, and flush-before-unlock', () => {
+test('Code.gs VM simulation handles 1,000+ append-only submissions, row expansion, no skipped IDs, IST timestamps, JSON+query payload, and flush-before-unlock', () => {
   const gs = fs.readFileSync('src/deliverables/Code.gs', 'utf8');
   const rows: string[][] = [];
   const propsMap = new Map<string, string>();
   const cacheMap = new Map<string, string>();
+  const formattedRanges: Array<{ startRow: number; col: number; numRows: number; format: string }> = [];
+  const insertRowsCalls: Array<{ afterPosition: number; howMany: number }> = [];
+  const errorLogs: string[] = [];
+  let maxRowsCount = 1000; // Default new Google Sheet size!
   let lockHeld = false;
   let lockAttempts = 0;
+  let lastLockWaitMs = 0;
   let lockBusyMode = false;
   let cacheFailMode = false;
+  let writeFailOnce = false;
   let flushCallsWhileLocked = 0;
   let totalFlushCalls = 0;
   let pendingRowBuffer: { row: number; values: string[][] } | null = null;
 
   const mockSheet = {
     getLastRow: () => rows.length,
-    getMaxRows: () => Math.max(1000, rows.length + 10),
+    getMaxRows: () => maxRowsCount,
+    insertRowsAfter: (afterPosition: number, howMany: number) => {
+      insertRowsCalls.push({ afterPosition, howMany });
+      maxRowsCount += howMany;
+    },
     insertSheet: () => mockSheet,
     setFrozenRows: () => {},
     getRange: (row: number, col: number, numRows: number, numCols: number) => ({
       setValues: (vals: string[][]) => {
+        if (row > maxRowsCount) {
+          throw new Error(`Cell reference out of bounds: row ${row} > maxRows ${maxRowsCount}`);
+        }
+        if (writeFailOnce) {
+          writeFailOnce = false;
+          throw new Error('Simulated transient Sheets write failure');
+        }
         if (row === 1 && numRows === 1 && rows.length === 0) {
           rows[0] = vals[0].slice();
         } else {
@@ -723,12 +740,18 @@ test('Code.gs VM simulation handles 1,000 append-only submissions, retries, cach
       setFontWeight: function () { return this; },
       setBackground: function () { return this; },
       setFontColor: function () { return this; },
-      setNumberFormat: function () { return this; },
+      setNumberFormat: function (format: string) {
+        formattedRanges.push({ startRow: row, col, numRows, format });
+        return this;
+      },
     }),
   };
 
   const sandbox = {
-    console,
+    console: {
+      error: (...args: unknown[]) => { errorLogs.push(args.map(String).join(' ')); },
+      log: () => {},
+    },
     Date,
     Math,
     JSON,
@@ -770,8 +793,9 @@ test('Code.gs VM simulation handles 1,000 append-only submissions, retries, cach
     },
     LockService: {
       getScriptLock: () => ({
-        tryLock: () => {
+        tryLock: (ms: number) => {
           lockAttempts++;
+          lastLockWaitMs = ms;
           if (lockBusyMode) return false;
           lockHeld = true;
           return true;
@@ -789,8 +813,13 @@ test('Code.gs VM simulation handles 1,000 append-only submissions, retries, cach
         getContent: function () { return text; },
       }),
     },
-    Session: { getScriptTimeZone: () => 'Asia/Kolkata' },
-    Utilities: { formatDate: () => '2026-12-25' },
+    Session: { getScriptTimeZone: () => 'UTC' },
+    Utilities: {
+      formatDate: (_date: Date, tz: string, pattern: string) => {
+        assert.equal(tz, 'Asia/Kolkata');
+        return pattern === 'yyyy-MM-dd' ? '2026-12-25' : '2026-12-25 14:35:20';
+      },
+    },
   };
 
   vm.createContext(sandbox);
@@ -802,6 +831,7 @@ test('Code.gs VM simulation handles 1,000 append-only submissions, retries, cach
       status: string;
       registrationId?: string;
       serialNo?: number;
+      submittedAt?: string;
       busy?: boolean;
       deduplicated?: boolean;
       message?: string;
@@ -831,17 +861,45 @@ test('Code.gs VM simulation handles 1,000 append-only submissions, retries, cach
     website: '',
   };
 
+  // 0. parsePayload merges query params with JSON postData body properly
+  const parsePayloadFn = (sandbox as unknown as { parsePayload: (e: unknown) => Record<string, string> }).parsePayload;
+  const mergedPayload = parsePayloadFn({
+    parameter: { source: 'web', mobile: '9999999999' },
+    postData: {
+      type: 'application/json',
+      contents: JSON.stringify({ candidateName: 'Json Candidate', mobile: '9876543210' }),
+    },
+  });
+  assert.equal(mergedPayload.source, 'web');
+  assert.equal(mergedPayload.candidateName, 'Json Candidate');
+  assert.equal(mergedPayload.mobile, '9876543210');
+
   // 1. Invalid submission is rejected BEFORE acquiring the lock
   const lockBeforeInvalid = lockAttempts;
   const badRes = post({ ...baseParam, mobile: '12345', requestId: 'bad-req-0001' });
   assert.equal(badRes.status, 'error');
   assert.equal(lockAttempts, lockBeforeInvalid, 'Invalid request must not acquire script lock');
 
-  // 2. First valid submission writes R0001 and flushes INSIDE the lock
+  // 2. First valid submission auto-runs setupSheet(): expands 1,000 -> 3,000 rows,
+  // formats DOB/Aadhaar/Mobile as "@", uses 8-10s lock wait, writes IST Submitted_At, and flushes inside lock
   const r1 = post({ ...baseParam, requestId: 'req-candidate-0001' });
   assert.equal(r1.status, 'success');
   assert.equal(r1.registrationId, 'R0001');
   assert.equal(r1.serialNo, 1);
+  assert.equal(r1.submittedAt, '2026-12-25 14:35:20');
+  assert.equal(rows[1][2], '2026-12-25 14:35:20');
+  assert.ok(lastLockWaitMs >= 8000 && lastLockWaitMs <= 10000, `Unexpected LOCK_WAIT_MS: ${lastLockWaitMs}`);
+  assert.equal(maxRowsCount, 3000);
+  assert.equal(insertRowsCalls[0].afterPosition, 1000);
+  assert.equal(insertRowsCalls[0].howMany, 2000);
+  assert.deepEqual(
+    formattedRanges.slice(0, 3),
+    [
+      { startRow: 1, col: 6, numRows: 3000, format: '@' },
+      { startRow: 1, col: 9, numRows: 3000, format: '@' },
+      { startRow: 1, col: 10, numRows: 3000, format: '@' },
+    ],
+  );
   assert.equal(flushCallsWhileLocked, 1);
   assert.equal(rows.length, 2); // header + 1 row
 
@@ -852,28 +910,37 @@ test('Code.gs VM simulation handles 1,000 append-only submissions, retries, cach
   assert.equal(r1Retry.deduplicated, true);
   assert.equal(rows.length, 2);
 
-  // 4. Same mobile number with DIFFERENT requestId strictly appends as R0002
+  // 4. Simulated sheet write failure logs console.error and does NOT skip R0002
+  writeFailOnce = true;
+  const failedWrite = post({ ...baseParam, requestId: 'req-candidate-0002' });
+  assert.equal(failedWrite.status, 'error');
+  assert.equal(failedWrite.busy, true);
+  assert.equal(propsMap.get('LAST_REG_NO'), '1');
+  assert.equal(errorLogs.length, 1);
+  assert.match(errorLogs[0], /Simulated transient Sheets write failure/);
+
+  // 5. Retry after failed write receives R0002 (no skipped ID!)
   const r2 = post({ ...baseParam, requestId: 'req-candidate-0002' });
   assert.equal(r2.status, 'success');
   assert.equal(r2.registrationId, 'R0002');
   assert.equal(r2.serialNo, 2);
   assert.equal(rows.length, 3);
 
-  // 5. Simulate CacheService outage — submission still succeeds cleanly
+  // 6. Simulate CacheService outage — submission still succeeds cleanly
   cacheFailMode = true;
   const r3 = post({ ...baseParam, requestId: 'req-candidate-0003' });
   assert.equal(r3.status, 'success');
   assert.equal(r3.registrationId, 'R0003');
   cacheFailMode = false;
 
-  // 6. Simulate lock busy — returns busy: true so client retries with backoff
+  // 7. Simulate lock busy — returns busy: true so client retries with backoff
   lockBusyMode = true;
   const busyRes = post({ ...baseParam, requestId: 'req-candidate-0004' });
   assert.equal(busyRes.status, 'error');
   assert.equal(busyRes.busy, true);
   lockBusyMode = false;
 
-  // 7. Run to 1,000 total unique candidate rows (997 more), mixing duplicate retries
+  // 8. Run to 1,000 total unique candidate rows (997 more), mixing duplicate retries
   const seenIds = new Set<string>(['R0001', 'R0002', 'R0003']);
   for (let i = 4; i <= 1000; i++) {
     const reqId = `burst-req-${String(i).padStart(4, '0')}`;
@@ -896,17 +963,33 @@ test('Code.gs VM simulation handles 1,000 append-only submissions, retries, cach
   assert.equal(seenIds.has('R1000'), true);
   assert.equal(flushCallsWhileLocked, totalFlushCalls);
 
-  // 8. formatRegId stays collision-free past 9999
+  // 9. Verify auto row expansion (+500 rows with "@" plain-text formatting) when lastRow + 1 > maxRows
+  maxRowsCount = 1001; // force exact boundary at next submission (targetRow 1002 > 1001)
+  const formatCountBeforeGrow = formattedRanges.length;
+  const r1001 = post({ ...baseParam, requestId: 'burst-grow-1001' });
+  assert.equal(r1001.status, 'success');
+  assert.equal(r1001.registrationId, 'R1001');
+  assert.equal(maxRowsCount, 1501);
+  assert.deepEqual(
+    formattedRanges.slice(formatCountBeforeGrow),
+    [
+      { startRow: 1002, col: 6, numRows: 500, format: '@' },
+      { startRow: 1002, col: 9, numRows: 500, format: '@' },
+      { startRow: 1002, col: 10, numRows: 500, format: '@' },
+    ],
+  );
+
+  // 10. formatRegId stays collision-free past 9999
   const fmt = (sandbox as unknown as { formatRegId: (n: number) => string }).formatRegId;
   assert.equal(fmt(9999), 'R9999');
   assert.equal(fmt(10000), 'R10000');
 
-  // 9. closeRegistration / openRegistration update cache instantly
+  // 11. closeRegistration / openRegistration update cache instantly
   (sandbox as unknown as { closeRegistration: () => void }).closeRegistration();
   assert.equal(post({ ...baseParam, requestId: 'after-close-0001' }).status, 'closed');
-  assert.equal(rows.length, 1001);
+  assert.equal(rows.length, 1002);
   (sandbox as unknown as { openRegistration: () => void }).openRegistration();
-  assert.equal(post({ ...baseParam, requestId: 'after-open-0001' }).registrationId, 'R1001');
+  assert.equal(post({ ...baseParam, requestId: 'after-open-0001' }).registrationId, 'R1002');
 });
 
 test('buildSlipFilename creates safe, readable PNG filenames for any event name', () => {
