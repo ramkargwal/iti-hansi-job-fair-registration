@@ -10,6 +10,8 @@
  *   regPrefix: 'R',
  *   scriptUrl: 'https://script.google.com/macros/s/YOUR_NEW_EXEC_URL/exec',
  *   aadhaarRequired: false,
+ *   registrationOpen: true,
+ *   registrationClosedMessage: 'Online registration for this event is now closed. Please check back for upcoming events.',
  */
 
 export interface EventConfig {
@@ -25,6 +27,10 @@ export interface EventConfig {
   scriptUrl: string;
   /** Set to true to make the 12-digit Aadhaar field mandatory */
   aadhaarRequired: boolean;
+  /** Set to false to close registrations and hide the form immediately */
+  registrationOpen: boolean;
+  /** Message shown to candidates when registrations are closed */
+  registrationClosedMessage: string;
 }
 
 export const EVENT_CONFIG: EventConfig = {
@@ -35,6 +41,9 @@ export const EVENT_CONFIG: EventConfig = {
   scriptUrl:
     'https://script.google.com/macros/s/AKfycbwVepcF9W7LYt0ix7MJKw8mcbTUxJrXXnlGif4mLR-g40UNPPu9epsfRD1aDJsShILX/exec',
   aadhaarRequired: false,
+  registrationOpen: true,
+  registrationClosedMessage:
+    'Online registration for this event is now closed. Please check back for upcoming events.',
 };
 
 export function isLongEventTitle(eventName: string): boolean {

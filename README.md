@@ -2,6 +2,8 @@
 
 A mobile-first online candidate registration portal built for the **Government ITI Hansi Mega Job Fair (28 December 2026)**. It ships both as a standalone React + Vite web application (ready for GitHub Pages deployment) and as a production **Google Apps Script + Google Sheets** deliverable package.
 
+> **हिंदी Operating Guide (SOP):** नए Event के सेटअप, नाम/Date बदलने, रजिस्ट्रेशन बंद/चालू करने और सावधानियों की पूरी जानकारी के लिए [`OPERATING_PROCEDURE.md`](./OPERATING_PROCEDURE.md) देखें।
+
 ## Features
 
 ### Candidate Registration Form
@@ -64,6 +66,11 @@ A mobile-first online candidate registration portal built for the **Government I
 2. **Update `src/eventConfig.ts`** (for React / GitHub Pages): edit `instituteName`, `eventName`, `eventDate`, and `scriptUrl`. Long event titles like *Pradhan Mantri National Apprenticeship Mela* scale automatically in the header.
 3. **Update `src/deliverables/standalone-index.html`** (if hosting the standalone file): edit the matching `EVENT_CONFIG` block at the top of `<script>`.
 4. Push to `main` to publish automatically on GitHub Pages.
+
+## Closing / Re-opening Registrations
+
+- **Instant (no redeploy needed)**: In your Google Sheet, go to **Extensions → Apps Script**, select **`closeRegistration`** from the function dropdown, and click **Run** to immediately close registrations on both server and portal. Select **`openRegistration`** and click **Run** to re-open.
+- **Via config file**: Set `registrationOpen: false` (or `true`) in `src/eventConfig.ts` (and `standalone-index.html` if used) and customize `registrationClosedMessage`.
 
 ## Local Development
 

@@ -659,7 +659,7 @@ export function formatRegistrationId(counter: number): string {
 }
 
 export interface SubmissionResult {
-  status: 'success' | 'updated' | 'locked' | 'error';
+  status: 'success' | 'updated' | 'locked' | 'closed' | 'error';
   registrationId?: string;
   serialNo?: number;
   message: string;
@@ -794,7 +794,7 @@ export function processRegistrationInStore(
 export const DEFAULT_SCRIPT_URL = EVENT_CONFIG.scriptUrl;
 
 export interface AppsScriptApiResponse {
-  status?: 'success' | 'updated' | 'locked' | 'error';
+  status?: 'success' | 'updated' | 'locked' | 'closed' | 'error';
   registrationId?: string;
   serialNo?: number | string;
   submittedAt?: string;
@@ -847,6 +847,15 @@ export function mapApiResponseToSubmissionResult(
   api: AppsScriptApiResponse,
   payload: Record<string, string>,
 ): SubmissionResult {
+  if (api.status === 'closed') {
+    return {
+      status: 'closed',
+      message:
+        api.message ||
+        'Online registration for this event is now closed. Please check back for upcoming events.',
+    };
+  }
+
   if (api.status === 'locked') {
     const parsedSerial = Number(api.serialNo);
     return {

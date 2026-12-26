@@ -9,6 +9,11 @@ const REG_PREFIX = "R";
 // Change to true to make Aadhaar Number mandatory
 const AADHAAR_REQUIRED = false;
 
+// Default open/closed state (you can also toggle instantly without redeploying
+// by running closeRegistration() or openRegistration() from the Run dropdown).
+const REGISTRATION_OPEN = true;
+const REGISTRATION_CLOSED_MESSAGE = "Online registration for this event is now closed. Please check back for upcoming events.";
+
 const SHEET_HEADERS = [
   "Serial_No",
   "Registration_ID",
@@ -127,7 +132,31 @@ function resetRegistrationCounter() {
   PropertiesService.getScriptProperties().setProperty("LAST_REG_NO", "0");
 }
 
-function doGet() {
+function isRegistrationOpen() {
+  const override = PropertiesService.getScriptProperties().getProperty("REGISTRATION_OPEN");
+  if (override === "false") return false;
+  if (override === "true") return true;
+  return REGISTRATION_OPEN;
+}
+
+// Run this function from the Apps Script toolbar to close registrations immediately (no redeploy needed).
+function closeRegistration() {
+  PropertiesService.getScriptProperties().setProperty("REGISTRATION_OPEN", "false");
+}
+
+// Run this function from the Apps Script toolbar to re-open registrations immediately (no redeploy needed).
+function openRegistration() {
+  PropertiesService.getScriptProperties().setProperty("REGISTRATION_OPEN", "true");
+}
+
+function doGet(e) {
+  if (e && e.parameter && e.parameter.action === "status") {
+    return jsonResponse({
+      status: "ok",
+      registrationOpen: isRegistrationOpen(),
+      message: REGISTRATION_CLOSED_MESSAGE
+    });
+  }
   return ContentService
     .createTextOutput(EVENT_NAME + " (" + EVENT_DATE + ") Registration API is active.")
     .setMimeType(ContentService.MimeType.TEXT);
@@ -246,6 +275,9 @@ function getNextRegNumber(sheet, lastRow) {
 }
 
 function doPost(e) {
+  if (!isRegistrationOpen()) {
+    return jsonResponse({ status: "closed", message: REGISTRATION_CLOSED_MESSAGE });
+  }
   const data = parsePayload(e);
   if (String(data.website || "").trim() !== "") {
     return jsonResponse({ status: "error", message: "Invalid request." });

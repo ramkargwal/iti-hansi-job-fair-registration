@@ -484,7 +484,12 @@ test('Deliverable standalone-index.html and Code.gs parse cleanly with zero dupl
   assert.ok(gs.includes('const EVENT_NAME = "Mega Job Fair";'));
   assert.ok(gs.includes('const REG_PREFIX = "R";'));
   assert.ok(gs.includes('if (lastRow <= 1)'));
+  assert.ok(gs.includes('const REGISTRATION_OPEN = true;'));
+  assert.ok(gs.includes('function isRegistrationOpen()'));
+  assert.ok(gs.includes('function closeRegistration()'));
+  assert.ok(gs.includes('function openRegistration()'));
   assert.ok(gs.includes('function resetRegistrationCounter()'));
+  assert.ok(html.includes('id="registrationClosedCard"'));
   assert.ok(!gs.includes('Sheet_Row'));
   assert.ok(!gs.includes('"Percentage"'));
   assert.ok(gs.includes('const ALLOWED_GENDER = ["Male", "Female"];'));
@@ -611,5 +616,13 @@ test('EVENT_CONFIG supports switching events cleanly with title sizing and docum
     formatEventDocumentTitle({ instituteName: '', eventName: 'Job Fair' }),
     'Job Fair',
   );
+  assert.equal(typeof EVENT_CONFIG.registrationOpen, 'boolean');
+  assert.ok(EVENT_CONFIG.registrationClosedMessage.length > 0);
+  const closedMapped = mapApiResponseToSubmissionResult(
+    { status: 'closed', message: 'Event ended.' },
+    createEmptyFormData() as unknown as Record<string, string>,
+  );
+  assert.equal(closedMapped.status, 'closed');
+  assert.equal(closedMapped.message, 'Event ended.');
 });
 

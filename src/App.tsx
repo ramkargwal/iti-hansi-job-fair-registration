@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ConfirmationSlip } from './components/ConfirmationSlip';
+import { RegistrationClosed } from './components/RegistrationClosed';
 import { RegistrationForm } from './components/RegistrationForm';
 import { EVENT_CONFIG, formatEventDocumentTitle, isLongEventTitle } from './eventConfig';
 import {
@@ -95,6 +96,8 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [submitLabel, setSubmitLabel] = useState('Submitting...');
   const [slipResult, setSlipResult] = useState<SubmissionResult | null>(null);
+  const [isOpen, setIsOpen] = useState<boolean>(EVENT_CONFIG.registrationOpen);
+  const [closedMessage, setClosedMessage] = useState<string>(EVENT_CONFIG.registrationClosedMessage);
   const longTitle = isLongEventTitle(EVENT_CONFIG.eventName);
 
   useEffect(() => {
@@ -107,6 +110,23 @@ export default function App() {
     if (ogTitle) ogTitle.setAttribute('content', title);
     const ogDesc = document.querySelector('meta[property="og:description"]');
     if (ogDesc) ogDesc.setAttribute('content', `${EVENT_CONFIG.eventDate} ${EVENT_CONFIG.eventName} online registration.`);
+  }, []);
+
+  useEffect(() => {
+    if (!EVENT_CONFIG.registrationOpen || !isValidScriptUrl(SCRIPT_URL)) return;
+    const controller = new AbortController();
+    fetch(`${SCRIPT_URL}?action=status`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { registrationOpen?: boolean; message?: string } | null) => {
+        if (data && data.registrationOpen === false) {
+          setIsOpen(false);
+          if (data.message) setClosedMessage(data.message);
+        }
+      })
+      .catch(() => {
+        // Older Apps Script deployments return plain text or offline users stay unaffected.
+      });
+    return () => controller.abort();
   }, []);
 
   const clearErrorKeys = (keys: FormFieldKey[]) => {
@@ -256,6 +276,13 @@ export default function App() {
       const apiResponse = await sendToAppsScriptWithRetry(SCRIPT_URL, params, setSubmitLabel);
       const result = mapApiResponseToSubmissionResult(apiResponse || {}, payload);
 
+      if (result.status === 'closed') {
+        setIsOpen(false);
+        setClosedMessage(result.message);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
       if (result.status === 'error') {
         setBannerError(result.message);
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -312,6 +339,8 @@ export default function App() {
 
         {slipResult ? (
           <ConfirmationSlip result={slipResult} onNewForm={handleNewForm} />
+        ) : !isOpen ? (
+          <RegistrationClosed message={closedMessage} />
         ) : (
           <RegistrationForm
             formData={formData}

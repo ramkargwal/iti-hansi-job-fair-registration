@@ -162,6 +162,15 @@
     .id-value { font-size: 36px; font-weight: 800; color: var(--primary); letter-spacing: 1px; word-break: break-word; }
     .slip-note { margin: 0 0 18px; padding: 10px 12px; background: #f1f5f9; border-radius: 8px; font-size: 14px; text-align: center; }
     .slip-actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .closed-card { padding: 40px 24px; text-align: center; }
+    .closed-icon {
+      width: 56px; height: 56px; margin: 0 auto 20px; border-radius: 999px;
+      background: #eef4fa; color: var(--primary);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .closed-title { margin: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 24px; font-weight: 700; color: var(--text); }
+    .closed-msg { margin: 12px auto 0; max-width: 460px; font-size: 15.5px; line-height: 1.6; color: var(--muted); }
+    .closed-meta { margin: 28px auto 0; max-width: 320px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13.5px; font-weight: 500; color: #64748b; }
     @media (min-width: 640px) {
       body { padding: 26px 18px 48px; }
       .header-inner { padding: 36px 32px; }
@@ -376,6 +385,19 @@
         <button type="button" id="newFormBtn" class="btn-secondary">Fill New Form</button>
       </div>
     </section>
+    <section id="registrationClosedCard" class="card closed-card hidden" aria-live="polite">
+      <div class="closed-icon" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4.18 4.18A2 2 0 0 0 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.82-1.18"/>
+          <path d="M21 15.5V6a2 2 0 0 0-2-2H9.5"/>
+          <path d="M16 2v4"/><path d="M3 10h7"/><path d="M21 10h-5.5"/>
+          <path d="m2 2 20 20"/>
+        </svg>
+      </div>
+      <h2 class="closed-title">Registration Closed</h2>
+      <p class="closed-msg" id="closedMessage"></p>
+      <p class="closed-meta" id="closedMeta"></p>
+    </section>
   </main>
 
   <script>
@@ -387,11 +409,14 @@
       eventName: "Mega Job Fair",
       eventDate: "28 December 2026",
       scriptUrl: "https://script.google.com/macros/s/AKfycbwVepcF9W7LYt0ix7MJKw8mcbTUxJrXXnlGif4mLR-g40UNPPu9epsfRD1aDJsShILX/exec",
-      aadhaarRequired: false
+      aadhaarRequired: false,
+      registrationOpen: true,
+      registrationClosedMessage: "Online registration for this event is now closed. Please check back for upcoming events."
     };
 
     const SCRIPT_URL = EVENT_CONFIG.scriptUrl;
     const AADHAAR_REQUIRED = EVENT_CONFIG.aadhaarRequired;
+    let isRegistrationCurrentlyOpen = EVENT_CONFIG.registrationOpen;
 
     (function applyEventConfig() {
       const instEl = document.getElementById("headerInstitute");
@@ -408,6 +433,8 @@
         aadhaarMarker.className = EVENT_CONFIG.aadhaarRequired ? "req" : "opt";
         aadhaarMarker.textContent = EVENT_CONFIG.aadhaarRequired ? "*" : "(Optional)";
       }
+      const closedMeta = document.getElementById("closedMeta");
+      if (closedMeta) closedMeta.textContent = EVENT_CONFIG.instituteName + " \u00b7 " + EVENT_CONFIG.eventDate;
       document.title = EVENT_CONFIG.instituteName + " - " + EVENT_CONFIG.eventName;
     })();
 
@@ -566,6 +593,27 @@
     const confirmationSlip = document.getElementById("confirmationSlip");
     const slipBanner = document.getElementById("slipBanner");
     const slipRegId = document.getElementById("slipRegId");
+    const registrationClosedCard = document.getElementById("registrationClosedCard");
+    const closedMessageEl = document.getElementById("closedMessage");
+
+    function showClosedCard(msg) {
+      isRegistrationCurrentlyOpen = false;
+      if (closedMessageEl) closedMessageEl.textContent = msg || EVENT_CONFIG.registrationClosedMessage;
+      form.classList.add("hidden");
+      confirmationSlip.classList.add("hidden");
+      registrationClosedCard.classList.remove("hidden");
+    }
+
+    if (!EVENT_CONFIG.registrationOpen) {
+      showClosedCard(EVENT_CONFIG.registrationClosedMessage);
+    } else if (/^https:\/\/script\.google\.com\/macros\/s\/[^/\s]+\/exec$/.test(SCRIPT_URL.trim())) {
+      fetch(SCRIPT_URL.trim() + "?action=status")
+        .then(function(res){ return res.ok ? res.json() : null; })
+        .then(function(data){
+          if (data && data.registrationOpen === false) showClosedCard(data.message);
+        })
+        .catch(function(){});
+    }
 
     function getTodayISO() {
       const now = new Date();
@@ -882,6 +930,10 @@
 
     form.addEventListener("submit", async function(e) {
       e.preventDefault();
+      if (!isRegistrationCurrentlyOpen) {
+        showClosedCard(EVENT_CONFIG.registrationClosedMessage);
+        return;
+      }
       if (!SCRIPT_URL || SCRIPT_URL.indexOf("PASTE_YOUR_") !== -1 || !/^https:\/\/script\.google\.com\/macros\/s\/[^/\s]+\/exec$/.test(SCRIPT_URL.trim())) {
         setBannerError("Warning: This form is not connected to the server yet. Please ask the administrator to configure SCRIPT_URL.");
         window.scrollTo({ top: 0, behavior: "smooth" }); return;
@@ -893,7 +945,8 @@
       submitBtn.disabled = true; setBannerError("");
       try {
         const result = await sendWithRetry(params);
-        if (result && (result.status === "success" || result.status === "updated" || result.status === "locked")) showSlip(result);
+        if (result && result.status === "closed") { showClosedCard(result.message); window.scrollTo({ top: 0, behavior: "smooth" }); }
+        else if (result && (result.status === "success" || result.status === "updated" || result.status === "locked")) showSlip(result);
         else { setBannerError((result && result.message) || "Unable to submit your registration. Please try again."); window.scrollTo({ top: 0, behavior: "smooth" }); }
       } catch (err) {
         setBannerError("Unable to reach the server. Please check your connection and try again.");
