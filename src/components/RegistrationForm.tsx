@@ -733,7 +733,7 @@ export function RegistrationForm({
           disabled={submitting}
           className="min-h-[48px] w-full cursor-pointer rounded-xl bg-[#0b4f8a] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#083b68] disabled:cursor-not-allowed disabled:opacity-75"
         >
-          {submitting ? submitLabel || 'Submitting...' : 'Submit'}
+          {submitting ? submitLabel || 'कृपया प्रतीक्षा करें...' : 'Submit'}
         </button>
       </div>
     </form>

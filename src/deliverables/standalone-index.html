@@ -379,7 +379,6 @@
           <div class="id-value" id="slipRegId"></div>
         </div>
       </div>
-      <p class="slip-note">Please take a screenshot or keep a printout of this slip for verification.</p>
       <div class="slip-actions no-print">
         <button type="button" id="printBtn" class="btn-primary">Print / Save</button>
         <button type="button" id="newFormBtn" class="btn-secondary">Fill New Form</button>
@@ -904,9 +903,26 @@
 
     function showSlip(result) {
       slipBanner.className = "slip-banner";
-      if (result.status === "success") { slipBanner.classList.add("status-success"); slipBanner.textContent = "Registration Successful!"; }
-      else if (result.status === "updated") { slipBanner.classList.add("status-updated"); slipBanner.textContent = "Your details have been updated — your existing Registration ID remains the same."; }
-      else { slipBanner.classList.add("status-locked"); slipBanner.textContent = "Updates are closed — your existing Registration ID is shown below."; }
+      slipBanner.textContent = "";
+      if (result.status === "success") {
+        slipBanner.classList.add("status-success");
+        const titleEl = document.createElement("div");
+        titleEl.textContent = "Registration Successful!";
+        const noteEl = document.createElement("p");
+        noteEl.textContent = "कृपया आप रजिस्ट्रेशन आईडी को नोट कर लें और इस पेज का स्क्रीनशॉट ले लें।";
+        noteEl.style.margin = "6px 0 0";
+        noteEl.style.fontSize = "14.5px";
+        noteEl.style.fontWeight = "500";
+        noteEl.style.lineHeight = "1.55";
+        slipBanner.appendChild(titleEl);
+        slipBanner.appendChild(noteEl);
+      } else if (result.status === "updated") {
+        slipBanner.classList.add("status-updated");
+        slipBanner.textContent = "Your details have been updated — your existing Registration ID remains the same.";
+      } else {
+        slipBanner.classList.add("status-locked");
+        slipBanner.textContent = "Updates are closed — your existing Registration ID is shown below.";
+      }
       slipRegId.textContent = result.registrationId || "";
       form.classList.add("hidden"); confirmationSlip.classList.remove("hidden");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -967,9 +983,9 @@
     }
     async function sendWithRetry(params) {
       for (let attempt = 0; attempt <= MAX_SUBMIT_RETRIES; attempt++) {
-        if (attempt === 0) submitBtn.textContent = "Submitting...";
+        if (attempt === 0) submitBtn.textContent = "कृपया प्रतीक्षा करें...";
         else {
-          submitBtn.textContent = "Server is busy, retrying... (" + attempt + "/" + MAX_SUBMIT_RETRIES + ")";
+          submitBtn.textContent = "कृपया प्रतीक्षा करें, पुनः प्रयास हो रहा है... (" + attempt + "/" + MAX_SUBMIT_RETRIES + ")";
           await wait(computeRetryDelayMs(attempt));
         }
         try {

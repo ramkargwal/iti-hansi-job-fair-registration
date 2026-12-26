@@ -119,9 +119,9 @@ async function sendToAppsScriptWithRetry(
 ): Promise<AppsScriptApiResponse> {
   for (let attempt = 0; attempt <= MAX_SUBMIT_RETRIES; attempt++) {
     if (attempt === 0) {
-      onStatusLabel('Submitting...');
+      onStatusLabel('कृपया प्रतीक्षा करें...');
     } else {
-      onStatusLabel(`Server is busy, retrying... (${attempt}/${MAX_SUBMIT_RETRIES})`);
+      onStatusLabel(`कृपया प्रतीक्षा करें, पुनः प्रयास हो रहा है... (${attempt}/${MAX_SUBMIT_RETRIES})`);
       await wait(computeRetryDelayMs(attempt));
     }
 
@@ -155,7 +155,7 @@ export default function App() {
   const [touched, setTouched] = useState<Partial<Record<FormFieldKey, boolean>>>({});
   const [bannerError, setBannerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [submitLabel, setSubmitLabel] = useState('Submitting...');
+  const [submitLabel, setSubmitLabel] = useState('कृपया प्रतीक्षा करें...');
   const [slipResult, setSlipResult] = useState<SubmissionResult | null>(null);
   const [isOpen, setIsOpen] = useState<boolean>(EVENT_CONFIG.registrationOpen);
   const [closedMessage, setClosedMessage] = useState<string>(EVENT_CONFIG.registrationClosedMessage);
@@ -357,7 +357,7 @@ export default function App() {
     setErrors({});
     setBannerError('');
     setSubmitting(true);
-    setSubmitLabel('Submitting...');
+    setSubmitLabel('कृपया प्रतीक्षा करें...');
 
     try {
       const apiResponse = await sendToAppsScriptWithRetry(SCRIPT_URL, params, setSubmitLabel);
@@ -398,7 +398,7 @@ export default function App() {
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
-      setSubmitLabel('Submitting...');
+      setSubmitLabel('कृपया प्रतीक्षा करें...');
     }
   };
 
@@ -411,7 +411,7 @@ export default function App() {
     setTouched({});
     setBannerError('');
     setSubmitting(false);
-    setSubmitLabel('Submitting...');
+    setSubmitLabel('कृपया प्रतीक्षा करें...');
     setSlipResult(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };

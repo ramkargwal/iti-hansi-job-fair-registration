@@ -455,7 +455,8 @@ test('English label lookups return clean English text', () => {
 
 test('Deliverable standalone-index.html and Code.gs parse cleanly with zero duplicate mobile matching', () => {
   const html = fs.readFileSync('src/deliverables/standalone-index.html', 'utf8');
-  assert.ok(!DEVANAGARI_RE.test(html), 'standalone-index.html must be 100% English');
+  assert.ok(html.includes('कृपया प्रतीक्षा करें...'));
+  assert.ok(html.includes('कृपया आप रजिस्ट्रेशन आईडी को नोट कर लें और इस पेज का स्क्रीनशॉट ले लें।'));
   assert.ok(!html.includes('duplicateModal'));
   assert.ok(!html.includes('confirmUpdate'));
   assert.ok(!html.includes('status === "duplicate"'));
