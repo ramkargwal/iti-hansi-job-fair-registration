@@ -66,7 +66,7 @@ export function ConfirmationSlip({ result, onNewForm }: ConfirmationSlipProps) {
         <div className="text-[17px] font-bold">{bannerText}</div>
         {result.status === 'success' && (
           <p className="mt-1.5 mb-0 text-[14.5px] font-medium leading-relaxed text-[#14532d]/90">
-            कृपया आप रजिस्ट्रेशन आईडी को नोट कर लें और इस पेज का स्क्रीनशॉट ले लें।
+            आगे की प्रक्रिया के लिए कृपया नीचे से अपनी रजिस्ट्रेशन स्लिप डाउनलोड कर लें।
           </p>
         )}
       </div>
